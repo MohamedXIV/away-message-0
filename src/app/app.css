@@ -1,0 +1,165 @@
+:root {
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #f2eee8;
+  background: #101116;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app-shell {
+  width: min(100% - 48px, 1120px);
+  margin: 0 auto;
+  padding: 64px 0 32px;
+}
+
+.app-header {
+  margin-bottom: 32px;
+}
+
+.app-eyebrow,
+.runtime-card__eyebrow {
+  margin: 0 0 10px;
+  color: #c69b78;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 7vw, 4.75rem);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  line-height: 0.98;
+}
+
+.app-subtitle {
+  max-width: 620px;
+  margin: 16px 0 0;
+  color: #a9a6a2;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.runtime-card {
+  overflow: hidden;
+  border: 1px solid #30313a;
+  border-radius: 18px;
+  background: #171920;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 20%);
+}
+
+.runtime-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px;
+  border-bottom: 1px solid #30313a;
+}
+
+.runtime-card__eyebrow {
+  margin-bottom: 6px;
+  color: #85848a;
+}
+
+.runtime-card__header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.runtime-status {
+  padding: 7px 11px;
+  border: 1px solid #315747;
+  border-radius: 999px;
+  color: #a9d8bd;
+  background: #1c3028;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.world-viewport {
+  min-height: 420px;
+  background: #171c26;
+}
+
+.world-canvas {
+  display: block;
+  width: 100%;
+  height: 420px;
+  outline: none;
+  touch-action: none;
+}
+
+.runtime-card__caption {
+  margin: 0;
+  padding: 14px 24px 18px;
+  border-top: 1px solid #30313a;
+  color: #898991;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.app-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  color: #777780;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    width: min(100% - 32px, 1120px);
+    padding-top: 40px;
+  }
+
+  .runtime-card__header {
+    padding: 18px;
+  }
+
+  .world-viewport,
+  .world-canvas {
+    min-height: 320px;
+    height: 320px;
+  }
+
+  .runtime-card__caption {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .app-footer {
+    flex-direction: column;
+  }
+}

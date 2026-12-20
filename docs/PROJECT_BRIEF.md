@@ -1,0 +1,45 @@
+# Project Brief
+
+## Identity
+
+- Repository and internal namespace: away-message-0
+- Working display title: Away Message: Prologue
+- Genre: character-driven life simulation with visual-novel presentation
+- Setting: a small town in 2005, during the player's senior year of high school
+- First target: browser-based web application
+- Current status: greenfield implementation foundation
+
+## Premise
+
+The player lives through a consequential school year in a small town. Daily life is shaped by school, part-time work, money, routines, friendships, relationships, local places, travel, and the computer at home. The town and its residents continue to have lives beyond the player's current view.
+
+The in-world computer is a meaningful part of the setting, not a menu pasted over the game. It has its own desktop, applications, files, browser, messaging, and online services. All online experiences are simulated game content; the game must never expose the player's real browser or navigate to arbitrary host websites.
+
+## Main campaign scope
+
+The main progression concludes with graduation. After graduation, an optional and clearly labeled Endless Sandbox may continue the simulation without adding major new story chapters or a university arc.
+
+Do not expand the main campaign beyond this scope without an explicit decision.
+
+## Core pillars
+
+1. **Character-led daily life** — school, part-time work, routines, needs, friendships, relationships, obligations, and meaningful choices.
+2. **A small but socially dense town** — multiple districts and places with distinct identities, services, workers, visitors, and schedules.
+3. **Living places** — authored scenes with visible people, objects, stations, hotspots, and activities rather than a chain of generic menus.
+4. **Physical continuity** — objects are somewhere in the world, carried, stored, delivered, used, or consumed.
+5. **A diegetic desktop** — the player's computer and its applications are part of the fiction and gameplay.
+6. **Visual-novel intimacy** — illustrated backgrounds, expressive character presentation, composed camera views, dialogue, and scene transitions remain central options.
+7. **Simulation beyond the camera** — NPCs continue their routines, travel, obligations, and relationships when they are not visible.
+
+## Experience boundaries
+
+- The game is not designed as a continuous open-world traversal game by default.
+- The town is one simulated world, even when its places are loaded and presented separately.
+- The player primarily navigates through maps, districts, places, authored views, focus views, and contextual interactions.
+- A place may be a single strong composition or a richer location with multiple views. Do not impose the same production cost on every location.
+- Full 3D is available as a presentation technique, not a requirement that every asset or scene must be 3D.
+- Illustrated VN scenes are not temporary placeholders for a future 3D version.
+
+## Player-facing language
+
+Use terms such as computer, desktop, browser, messages, websites, and online services. Do not call these experiences fake OS or fake internet in player-facing UI or narrative.
