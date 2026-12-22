@@ -4,10 +4,11 @@ These topics are intentionally not frozen. Coding agents must not invent final a
 
 ## World and narrative
 
-- Exact school-term and graduation pacing (numeric days paired with weekdays and continuous 1 real second = 1 in-game minute pacing are accepted in D-013).
+- Exact exam cadence tuning (within the accepted 2 to 3 in-game weeks Midterm -> Major Exam rhythm and Student Ranking effects in D-016; numeric days with weekdays and 1 real second = 1 in-game minute pacing are accepted in D-013).
 - Final town name, district names, map layout, and expanded place roster beyond the initial Home -> Neighborhood -> School progression accepted in D-015.
-- Final protagonist background, character roster, relationship arcs, and chapter structure.
+- Final protagonist background, character roster, relationship arcs, and storylet/scenario structure.
 - How additional locations beyond the initial Home -> Neighborhood -> School progression are discovered and unlocked.
+- Narrative authoring format for M5 (whether to adopt `inkjs` or use structured JSON/storylet catalogs behind the narrative adapter; AI-ready with 100% offline playability is accepted in D-017, and English-only for initial versions is accepted in D-018).
 
 ## Presentation and characters
 

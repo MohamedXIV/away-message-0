@@ -63,3 +63,15 @@ Display days as a numeric day counter paired with days of the week (for example,
 ## D-015 — Roadmap execution order and initial place progression
 
 Execute implementation sequentially following docs/ROADMAP.md (M1 through M7). For M3 initial world authoring, progress places in this order: Home, then Neighborhood, then School.
+
+## D-016 — Endless Senior Year sandbox and recurring exam ranking loop
+
+Away Message runs as an endless sandbox set during the player's senior year of high school without a hard graduation endpoint. Academic pacing is driven by a recurring exam cycle—a Midterm Exam roughly every 2 to 3 in-game weeks followed by a larger Major Exam—producing a Student Ranking that meaningfully affects mood, social appeal, reputation, and relationship opportunities.
+
+## D-017 — AI-ready dialogue seam with 100% offline playability
+
+Design narrative and dialogue contracts from Day 1 to support an optional AI realization layer over simulation-approved semantic utterance plans, while guaranteeing the entire game remains 100% playable offline through deterministic authored/symbolic fallbacks. The choice of narrative authoring tool (for example, inkjs versus structured JSON/storylet catalogs) remains open until M5.
+
+## D-018 — English-only for initial versions with localization-ready IDs
+
+Build player-facing text and dialogue generation in English only for the initial versions to keep compositional dialogue and authoring focused. Reference player-facing strings through stable content IDs rather than embedding prose in simulation logic so additional languages can be added cleanly later.
