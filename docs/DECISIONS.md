@@ -75,3 +75,11 @@ Design narrative and dialogue contracts from Day 1 to support an optional AI rea
 ## D-018 — English-only for initial versions with localization-ready IDs
 
 Build player-facing text and dialogue generation in English only for the initial versions to keep compositional dialogue and authoring focused. Reference player-facing strings through stable content IDs rather than embedding prose in simulation logic so additional languages can be added cleanly later.
+
+## D-019 — Point-buy character creation and lightweight data-driven extensibility
+
+Define the rules and contracts for a CK3-inspired point-buy character creation system upfront (content catalogs expand later):
+
+- **Point budget:** Configurable starting budget (default 10 points) spent across core attributes (`intellect`, `charm`, `appearance`, `composure`, `savvy`), positive/negative traits (with mutual-exclusion rules and a trait cap), and optional high-school starting perks.
+- **Visual unlocks:** Portrait and appearance elements support optional `unlockRule` conditions (for example, higher `appearance` or specific traits unlocking extra portrait/styling elements), validated deterministically in pure simulation code (`validateCharacterDraft`) with automatic fallback if requirements are removed.
+- **Lightweight extensibility (aligned with D-010):** Keep attributes, traits, perks, and visual options in mergeable data registries, compute effective stats through a small source-attributed modifier resolver (`{ sourceId, stat, op, value, expiresAt? }`), and express unlock/eligibility checks via a bounded set of typed condition objects rather than a broad custom scripting DSL.
