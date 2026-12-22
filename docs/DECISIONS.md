@@ -51,3 +51,15 @@ A physical item must have a meaningful location or terminal disposition. Ownersh
 ## D-012 — Player navigation and contextual input
 
 Right-click is contextual throughout the in-world experience. Local desktop files require double-click. Web interactions inside the simulated browser use single-click. The in-world browser never navigates the host browser.
+
+## D-013 — Calendar display and real-time clock pacing
+
+Display days as a numeric day counter paired with days of the week (for example, Day 1 — Monday). The world clock runs in continuous real time at a Sims 4-style base time scale of 1 real second per 1 in-game minute (60x), kept configurable through named simulation tuning constants.
+
+## D-014 — Primary presentation mode and placeholder-first asset workflow
+
+2D visual-novel presentation is the primary presentation mode built on Babylon.js, while preserving extensibility for 2.5D, isometric 3D, and perspective 3D per place. Because final art assets do not exist yet, implement structured, semantic-ID-keyed placeholders behind the presentation-side asset resolver so final artwork and Inochi2D puppets can replace them without changing simulation or save contracts.
+
+## D-015 — Roadmap execution order and initial place progression
+
+Execute implementation sequentially following docs/ROADMAP.md (M1 through M7). For M3 initial world authoring, progress places in this order: Home, then Neighborhood, then School.

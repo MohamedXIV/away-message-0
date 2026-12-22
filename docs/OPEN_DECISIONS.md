@@ -4,18 +4,17 @@ These topics are intentionally not frozen. Coding agents must not invent final a
 
 ## World and narrative
 
-- Exact calendar display and pacing: simple day numbering versus months, years, and a fully displayed calendar.
-- Exact school-term and graduation pacing.
-- Final town name, district names, map layout, and initial place roster.
+- Exact school-term and graduation pacing (numeric days paired with weekdays and continuous 1 real second = 1 in-game minute pacing are accepted in D-013).
+- Final town name, district names, map layout, and expanded place roster beyond the initial Home -> Neighborhood -> School progression accepted in D-015.
 - Final protagonist background, character roster, relationship arcs, and chapter structure.
-- Which locations are available at the start and how new places are discovered.
+- How additional locations beyond the initial Home -> Neighborhood -> School progression are discovered and unlocked.
 
 ## Presentation and characters
 
 - Exact Inochi2D-to-Babylon integration: overlay, textured plane, or native renderer.
 - Which characters remain 2D puppets in the world and whether any require 3D locomotion.
-- Per-location presentation mode and camera/view requirements.
-- Final visual style, asset dimensions, lighting targets, and animation budget.
+- Secondary per-location presentation modes and camera/view requirements beyond the primary 2D visual-novel mode accepted in D-014.
+- Final visual style, asset dimensions, lighting targets, and animation budget (structured placeholders behind the asset resolver are used initially per D-014).
 
 ## Technology and production
 
