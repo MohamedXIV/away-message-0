@@ -35,7 +35,9 @@ export type StationKind =
   | "transit_stop"
   | "locker"
   | "classroom_seat"
-  | "notice_board";
+  | "notice_board"
+  | "shop_counter"
+  | "computer_terminal";
 
 export interface StationDefinition {
   readonly stationId: string;
