@@ -1,23 +1,34 @@
 import { useState, type MouseEvent } from "react";
 
+import type { MessengerPresence } from "../comms";
 import type { DesktopState, DesktopWindow } from "../contracts";
 import {
   DESKTOP_ROOT_FOLDER_ID,
   activateDesktopIconDoubleClick,
   bootDesktop,
+  browserGoBack,
+  browserGoForward,
   closeWindow,
   createTextFile,
   focusWindow,
   getUsedDiskBytes,
   listFolderChildren,
   minimizeWindow,
+  navigateBrowserSingleClick,
   navigateExplorerFolder,
   openLocalFileDoubleClick,
   saveTextFile,
   selectDesktopIcon,
+  selectEmail,
   selectLocalFile,
+  selectMessengerThread,
+  sendEmailMessage,
+  sendMessengerMessage,
+  setAwayMessage,
+  setMessengerPresence,
   shutdownDesktop,
 } from "../desktopReducer";
+import { DEFAULT_BROWSER_HOME_URL, resolveInWorldUrl } from "../webCatalog";
 
 export interface DesktopShellOverlayProps {
   readonly state: DesktopState;
@@ -26,6 +37,12 @@ export interface DesktopShellOverlayProps {
   readonly onStateChange: (next: DesktopState) => void;
   readonly onExitDesktop: () => void;
 }
+
+const PRESENCE_OPTIONS: readonly MessengerPresence[] = [
+  "online",
+  "away",
+  "invisible",
+];
 
 export function DesktopShellOverlay({
   state,
@@ -37,6 +54,12 @@ export function DesktopShellOverlay({
   const [contextIconId, setContextIconId] = useState<string | null>(null);
   const [draftNoteName, setDraftNoteName] = useState("");
   const [draftBuffers, setDraftBuffers] = useState<Record<string, string>>({});
+  const [urlInput, setUrlInput] = useState(state.browser.currentUrl);
+  const [chatDraft, setChatDraft] = useState("");
+  const [awayDraft, setAwayDraft] = useState(state.messenger.awayMessage);
+  const [emailTo, setEmailTo] = useState("Classmate (Study Partner)");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
 
   const visibleWindows = [...state.windows]
     .filter((win) => !win.minimized)
@@ -179,6 +202,280 @@ export function DesktopShellOverlay({
                 Save
               </button>
             )}
+          </div>
+        </div>
+      );
+    }
+
+    if (win.appId === "app_browser") {
+      const resolved = resolveInWorldUrl(state.browser.currentUrl);
+      const canBack = state.browser.historyIndex > 0;
+      const canForward =
+        state.browser.historyIndex < state.browser.history.length - 1;
+
+      return (
+        <div className="desktop-browser">
+          <div className="desktop-explorer__new">
+            <button
+              type="button"
+              className="clock-button"
+              disabled={!canBack}
+              onClick={() => {
+                const next = browserGoBack(state);
+                setUrlInput(next.browser.currentUrl);
+                onStateChange(next);
+              }}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className="clock-button"
+              disabled={!canForward}
+              onClick={() => {
+                const next = browserGoForward(state);
+                setUrlInput(next.browser.currentUrl);
+                onStateChange(next);
+              }}
+            >
+              Fwd
+            </button>
+            <button
+              type="button"
+              className="clock-button"
+              onClick={() => {
+                const next = navigateBrowserSingleClick(
+                  state,
+                  DEFAULT_BROWSER_HOME_URL,
+                );
+                setUrlInput(next.browser.currentUrl);
+                onStateChange(next);
+              }}
+            >
+              Home
+            </button>
+            <input
+              type="text"
+              className="desktop-input"
+              value={urlInput}
+              onChange={(event) => setUrlInput(event.target.value)}
+            />
+            <button
+              type="button"
+              className="clock-button"
+              onClick={() => {
+                const next = navigateBrowserSingleClick(state, urlInput);
+                setUrlInput(next.browser.currentUrl);
+                onStateChange(next);
+              }}
+            >
+              Go
+            </button>
+          </div>
+          <div className="desktop-webpage">
+            <p className="desktop-hint">{resolved.page.categoryLabel}</p>
+            <h4>{resolved.page.title}</h4>
+            {resolved.page.bodyLines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <div className="nav-bar__group">
+              {resolved.page.links.map((link) => (
+                <button
+                  key={link.linkId}
+                  type="button"
+                  className="desktop-weblink"
+                  onClick={() => {
+                    const next = navigateBrowserSingleClick(
+                      state,
+                      link.targetUrl,
+                    );
+                    setUrlInput(next.browser.currentUrl);
+                    onStateChange(next);
+                  }}
+                >
+                  {link.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (win.appId === "app_messenger") {
+      const activeThread =
+        state.messenger.threads.find(
+          (t) => t.threadId === state.messenger.activeThreadId,
+        ) ?? state.messenger.threads[0];
+
+      return (
+        <div className="desktop-messenger">
+          <div className="nav-bar__group">
+            {PRESENCE_OPTIONS.map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={
+                  state.messenger.presence === status
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() =>
+                  onStateChange(setMessengerPresence(state, status))
+                }
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+          <div className="desktop-explorer__new">
+            <input
+              type="text"
+              className="desktop-input"
+              value={awayDraft}
+              onChange={(event) => setAwayDraft(event.target.value)}
+              placeholder="Set away message..."
+            />
+            <button
+              type="button"
+              className="clock-button"
+              onClick={() => onStateChange(setAwayMessage(state, awayDraft))}
+            >
+              Set Away
+            </button>
+          </div>
+          <div className="nav-bar__group">
+            {state.messenger.threads.map((thread) => (
+              <button
+                key={thread.threadId}
+                type="button"
+                className={
+                  thread.threadId === activeThread?.threadId
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() =>
+                  onStateChange(selectMessengerThread(state, thread.threadId))
+                }
+              >
+                {`${thread.buddyLabel} (${thread.buddyStatus})`}
+              </button>
+            ))}
+          </div>
+          {activeThread && (
+            <div className="desktop-chatlog">
+              {activeThread.messages.map((msg) => (
+                <p key={msg.messageId} className="desktop-chatline">
+                  <strong>{`${msg.senderLabel} [${msg.timeLabel}]: `}</strong>
+                  {msg.text}
+                </p>
+              ))}
+            </div>
+          )}
+          <div className="desktop-explorer__new">
+            <input
+              type="text"
+              className="desktop-input"
+              value={chatDraft}
+              onChange={(event) => setChatDraft(event.target.value)}
+              placeholder="Type a message..."
+            />
+            <button
+              type="button"
+              className="clock-button"
+              onClick={() => {
+                onStateChange(
+                  sendMessengerMessage(
+                    state,
+                    chatDraft,
+                    currentDay,
+                    formattedTime,
+                  ),
+                );
+                setChatDraft("");
+              }}
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (win.appId === "app_email") {
+      const selected = state.email.messages.find(
+        (m) => m.emailId === state.email.selectedEmailId,
+      );
+
+      return (
+        <div className="desktop-email">
+          <div className="desktop-explorer__list">
+            {state.email.messages.map((msg) => (
+              <button
+                key={msg.emailId}
+                type="button"
+                className={
+                  state.email.selectedEmailId === msg.emailId
+                    ? "desktop-file-row desktop-file-row--selected"
+                    : "desktop-file-row"
+                }
+                onClick={() => onStateChange(selectEmail(state, msg.emailId))}
+              >
+                <span>{msg.folder === "sent" ? "[SENT]" : msg.read ? "[READ]" : "[NEW]"}</span>
+                <span>{msg.subject}</span>
+                <span className="desktop-file-row__meta">{msg.fromLabel}</span>
+              </button>
+            ))}
+          </div>
+          {selected && (
+            <div className="desktop-webpage">
+              <h4>{selected.subject}</h4>
+              <p className="desktop-hint">
+                {`From: ${selected.fromLabel} -> To: ${selected.toLabel} (Day ${selected.dayNumber})`}
+              </p>
+              <p>{selected.body}</p>
+            </div>
+          )}
+          <div className="desktop-email__compose">
+            <input
+              type="text"
+              className="desktop-input"
+              value={emailTo}
+              onChange={(event) => setEmailTo(event.target.value)}
+              placeholder="To"
+            />
+            <input
+              type="text"
+              className="desktop-input"
+              value={emailSubject}
+              onChange={(event) => setEmailSubject(event.target.value)}
+              placeholder="Subject"
+            />
+            <textarea
+              className="desktop-notepad__editor"
+              value={emailBody}
+              onChange={(event) => setEmailBody(event.target.value)}
+              placeholder="Write email..."
+            />
+            <button
+              type="button"
+              className="clock-button"
+              onClick={() => {
+                onStateChange(
+                  sendEmailMessage(
+                    state,
+                    emailTo,
+                    emailSubject,
+                    emailBody,
+                    currentDay,
+                  ),
+                );
+                setEmailSubject("");
+                setEmailBody("");
+              }}
+            >
+              Send Email
+            </button>
           </div>
         </div>
       );

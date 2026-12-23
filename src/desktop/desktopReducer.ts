@@ -1,3 +1,11 @@
+import {
+  buildOfflineBuddyReply,
+  createInitialEmailState,
+  createInitialMessengerState,
+  type InWorldEmail,
+  type MessengerMessage,
+  type MessengerPresence,
+} from "./comms";
 import type {
   DesktopAppId,
   DesktopFileNode,
@@ -6,6 +14,7 @@ import type {
   DesktopState,
   DesktopWindow,
 } from "./contracts";
+import { DEFAULT_BROWSER_HOME_URL, resolveInWorldUrl } from "./webCatalog";
 
 export const DESKTOP_ROOT_FOLDER_ID = "folder_root";
 export const DESKTOP_DOCUMENTS_FOLDER_ID = "folder_documents";
@@ -33,6 +42,24 @@ export const INITIAL_DESKTOP_ICONS: readonly DesktopIconEntry[] = [
     targetId: "app_notepad",
   },
   {
+    iconId: "icon_browser",
+    label: "Web Browser",
+    targetKind: "app",
+    targetId: "app_browser",
+  },
+  {
+    iconId: "icon_messenger",
+    label: "Away Messenger",
+    targetKind: "app",
+    targetId: "app_messenger",
+  },
+  {
+    iconId: "icon_email",
+    label: "Mail",
+    targetKind: "app",
+    targetId: "app_email",
+  },
+  {
     iconId: "icon_system_info",
     label: "System Info",
     targetKind: "app",
@@ -52,7 +79,7 @@ function computeByteSize(text: string): number {
 
 export function createInitialDesktopFiles(): readonly DesktopFileNode[] {
   const readmeContent =
-    "Senior Year Desktop Notes (2005)\n\nDouble-click icons or local files to open them.\nSingle-click selects an item without launching it.";
+    "Senior Year Desktop Notes (2005)\n\nDouble-click icons or local files to open them.\nSingle-click selects an item without launching it.\nInside the Web Browser, links open with a single click.";
   const studyNotesContent =
     "Study Checklist\n- Review algebra and literature notes before Midterm (Day 14).\n- Major Exam falls on Day 28.";
   const shiftNotesContent =
@@ -129,6 +156,13 @@ export function createInitialDesktopState(
     selectedFileId: null,
     nextWindowSeq: 1,
     nextFileSeq: 1,
+    browser: {
+      currentUrl: DEFAULT_BROWSER_HOME_URL,
+      history: [DEFAULT_BROWSER_HOME_URL],
+      historyIndex: 0,
+    },
+    messenger: createInitialMessengerState(),
+    email: createInitialEmailState(),
     statusMessage: null,
   };
 }
@@ -163,6 +197,12 @@ function getAppDefaultTitle(appId: DesktopAppId): string {
       return "Notepad";
     case "app_system_info":
       return "System Info";
+    case "app_browser":
+      return "Web Browser";
+    case "app_messenger":
+      return "Away Messenger";
+    case "app_email":
+      return "Mail";
   }
 }
 
@@ -509,5 +549,261 @@ export function createTextFile(
     nextFileSeq: state.nextFileSeq + 1,
     selectedFileId: fileId,
     statusMessage: `Created ${finalName}.`,
+  };
+}
+
+export function navigateBrowserSingleClick(
+  state: DesktopState,
+  rawUrl: string,
+): DesktopState {
+  if (state.power !== "on") {
+    return state;
+  }
+
+  const resolved = resolveInWorldUrl(rawUrl);
+  const nextUrl = resolved.page.url;
+  const truncatedHistory = state.browser.history.slice(
+    0,
+    state.browser.historyIndex + 1,
+  );
+  const nextHistory =
+    truncatedHistory[truncatedHistory.length - 1] === nextUrl
+      ? truncatedHistory
+      : [...truncatedHistory, nextUrl];
+
+  return {
+    ...state,
+    browser: {
+      currentUrl: nextUrl,
+      history: nextHistory,
+      historyIndex: nextHistory.length - 1,
+    },
+    statusMessage: resolved.blockedExternal
+      ? "External URL blocked by offline in-world browser."
+      : null,
+  };
+}
+
+export function browserGoBack(state: DesktopState): DesktopState {
+  if (state.power !== "on" || state.browser.historyIndex <= 0) {
+    return state;
+  }
+
+  const nextIndex = state.browser.historyIndex - 1;
+  const targetUrl =
+    state.browser.history[nextIndex] ?? DEFAULT_BROWSER_HOME_URL;
+
+  return {
+    ...state,
+    browser: {
+      ...state.browser,
+      currentUrl: targetUrl,
+      historyIndex: nextIndex,
+    },
+  };
+}
+
+export function browserGoForward(state: DesktopState): DesktopState {
+  if (
+    state.power !== "on" ||
+    state.browser.historyIndex >= state.browser.history.length - 1
+  ) {
+    return state;
+  }
+
+  const nextIndex = state.browser.historyIndex + 1;
+  const targetUrl =
+    state.browser.history[nextIndex] ?? DEFAULT_BROWSER_HOME_URL;
+
+  return {
+    ...state,
+    browser: {
+      ...state.browser,
+      currentUrl: targetUrl,
+      historyIndex: nextIndex,
+    },
+  };
+}
+
+export function setMessengerPresence(
+  state: DesktopState,
+  presence: MessengerPresence,
+): DesktopState {
+  if (state.power !== "on") {
+    return state;
+  }
+
+  return {
+    ...state,
+    messenger: {
+      ...state.messenger,
+      presence,
+    },
+    statusMessage: `Messenger status set to ${presence}.`,
+  };
+}
+
+export function setAwayMessage(
+  state: DesktopState,
+  awayMessage: string,
+): DesktopState {
+  if (state.power !== "on") {
+    return state;
+  }
+
+  return {
+    ...state,
+    messenger: {
+      ...state.messenger,
+      awayMessage: awayMessage.trim(),
+    },
+    statusMessage: "Updated away message.",
+  };
+}
+
+export function selectMessengerThread(
+  state: DesktopState,
+  threadId: string,
+): DesktopState {
+  if (
+    state.power !== "on" ||
+    !state.messenger.threads.some((t) => t.threadId === threadId)
+  ) {
+    return state;
+  }
+
+  return {
+    ...state,
+    messenger: {
+      ...state.messenger,
+      activeThreadId: threadId,
+    },
+  };
+}
+
+export function sendMessengerMessage(
+  state: DesktopState,
+  rawText: string,
+  dayNumber: number,
+  timeLabel: string,
+): DesktopState {
+  if (state.power !== "on") {
+    return state;
+  }
+
+  const text = rawText.trim();
+  if (text.length === 0) {
+    return state;
+  }
+
+  const activeThread = state.messenger.threads.find(
+    (t) => t.threadId === state.messenger.activeThreadId,
+  );
+  if (!activeThread) {
+    return state;
+  }
+
+  const seq = state.messenger.nextMessageSeq;
+  const outgoing: MessengerMessage = {
+    messageId: `msg_player_${seq}`,
+    senderKind: "player",
+    senderLabel: "You",
+    text,
+    dayNumber,
+    timeLabel,
+  };
+  const reply: MessengerMessage = {
+    messageId: `msg_buddy_${seq}`,
+    senderKind: "buddy",
+    senderLabel: activeThread.buddyLabel,
+    text: buildOfflineBuddyReply(
+      activeThread.buddyId,
+      text,
+      state.messenger.presence,
+      state.messenger.awayMessage,
+    ),
+    dayNumber,
+    timeLabel,
+  };
+
+  return {
+    ...state,
+    messenger: {
+      ...state.messenger,
+      nextMessageSeq: seq + 1,
+      threads: state.messenger.threads.map((thread) =>
+        thread.threadId === activeThread.threadId
+          ? { ...thread, messages: [...thread.messages, outgoing, reply] }
+          : thread,
+      ),
+    },
+    statusMessage: null,
+  };
+}
+
+export function selectEmail(
+  state: DesktopState,
+  emailId: string,
+): DesktopState {
+  if (
+    state.power !== "on" ||
+    !state.email.messages.some((msg) => msg.emailId === emailId)
+  ) {
+    return state;
+  }
+
+  return {
+    ...state,
+    email: {
+      ...state.email,
+      selectedEmailId: emailId,
+      messages: state.email.messages.map((msg) =>
+        msg.emailId === emailId ? { ...msg, read: true } : msg,
+      ),
+    },
+  };
+}
+
+export function sendEmailMessage(
+  state: DesktopState,
+  toLabel: string,
+  subject: string,
+  body: string,
+  dayNumber: number,
+): DesktopState {
+  if (state.power !== "on") {
+    return state;
+  }
+
+  const cleanTo = toLabel.trim();
+  const cleanSubject = subject.trim();
+  const cleanBody = body.trim();
+  if (cleanTo.length === 0 || cleanSubject.length === 0) {
+    return {
+      ...state,
+      statusMessage: "Email recipient and subject are required.",
+    };
+  }
+
+  const seq = state.email.nextEmailSeq;
+  const created: InWorldEmail = {
+    emailId: `email_sent_${seq}`,
+    folder: "sent",
+    fromLabel: "Student",
+    toLabel: cleanTo,
+    subject: cleanSubject,
+    body: cleanBody,
+    dayNumber,
+    read: true,
+  };
+
+  return {
+    ...state,
+    email: {
+      messages: [created, ...state.email.messages],
+      selectedEmailId: created.emailId,
+      nextEmailSeq: seq + 1,
+    },
+    statusMessage: `Sent email to ${cleanTo}.`,
   };
 }
