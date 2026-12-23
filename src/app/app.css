@@ -815,3 +815,198 @@ body,
   display: flex;
   gap: 0.35rem;
 }
+
+/* Shared Embedded Controls for Character Creator & 2005 Desktop Shell */
+.character-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.character-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.character-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.character-panel__error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 0.84rem;
+}
+
+.nav-bar__label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #9dc8e8;
+}
+
+.nav-bar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.clock-button {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f1ea;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clock-button--active {
+  background: #e07b42;
+  border-color: #ffb88c;
+  color: #ffffff;
+}
+
+.inventory-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.6rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.82rem;
+}
+
+.inventory-action {
+  padding: 0.18rem 0.48rem;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.desktop-overlay {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: linear-gradient(160deg, #1b4b7a 0%, #143659 100%);
+  color: #eef4fa;
+}
+
+.desktop-overlay__topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  background: rgba(8, 16, 30, 0.55);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.desktop-workspace {
+  flex: 1;
+  display: flex;
+  gap: 0.9rem;
+  padding: 0.85rem;
+  overflow: auto;
+}
+
+.desktop-icons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 118px;
+}
+
+.desktop-icon {
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 22, 40, 0.48);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.desktop-icon--selected {
+  background: rgba(59, 130, 246, 0.45);
+  border-color: #93c5fd;
+}
+
+.desktop-windows {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.desktop-window {
+  width: min(460px, 100%);
+  border-radius: 8px;
+  background: #ece9d8;
+  color: #1e293b;
+  border: 2px solid #245edb;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.desktop-window__titlebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.42rem 0.65rem;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.desktop-window__body {
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+
+.desktop-input,
+.desktop-textarea {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.7);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.86rem;
+}
+
+.desktop-window .desktop-input,
+.desktop-window .desktop-textarea {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.desktop-taskbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 0.75rem;
+  background: linear-gradient(180deg, #245edb 0%, #1842a8 100%);
+  color: #ffffff;
+  font-size: 0.78rem;
+}

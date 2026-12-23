@@ -356,6 +356,9 @@ export function App() {
                           placeId: activePlace.placeId,
                           viewId: activeView.viewId,
                           hotspotId: hotspot.hotspotId,
+                          targetId: null,
+                          clientX: 0,
+                          clientY: 0,
                         })
                       }
                     >
