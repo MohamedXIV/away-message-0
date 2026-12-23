@@ -1,3 +1,5 @@
+import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
+import { WorldRegistry } from "../../world/registry";
 import {
   createInitialClockState,
   getClockParts,
@@ -22,12 +24,22 @@ export interface SimulationClient {
   setClockPaused: (paused: boolean) => void;
   setClockSpeed: (speedMultiplier: ClockSpeedMultiplier) => void;
   advanceClockMinutes: (minutes: number) => void;
+  travelToPlace: (
+    placeId: string,
+    viewId?: string,
+    travelMinutes?: number,
+  ) => void;
+  switchView: (viewId: string) => void;
+  enterFocus: (focusId: string) => void;
+  exitFocus: () => void;
   dispose: () => void;
 }
 
 function createInitialHudProjection(): HudProjection {
   const initialClock = createInitialClockState();
   const parts = getClockParts(initialClock.totalGameMinutes);
+  const registry = new WorldRegistry(INITIAL_WORLD_CATALOG);
+  const defaultPlace = registry.getPlace(registry.getTown().defaultPlaceId);
 
   return {
     revision: 0,
@@ -43,8 +55,9 @@ function createInitialHudProjection(): HudProjection {
       paused: initialClock.paused,
       speedMultiplier: initialClock.speedMultiplier,
     },
-    activePlaceId: null,
-    activeViewId: null,
+    activePlaceId: defaultPlace?.placeId ?? null,
+    activeViewId: defaultPlace?.defaultViewId ?? null,
+    activeFocusId: null,
   };
 }
 
@@ -171,6 +184,23 @@ export function createSimulationClient(): SimulationClient {
     },
     advanceClockMinutes: (minutes) => {
       sendCommand({ type: "advance_clock_minutes", minutes });
+    },
+    travelToPlace: (placeId, viewId, travelMinutes) => {
+      sendCommand({
+        type: "travel_to_place",
+        placeId,
+        viewId,
+        travelMinutes,
+      });
+    },
+    switchView: (viewId) => {
+      sendCommand({ type: "switch_view", viewId });
+    },
+    enterFocus: (focusId) => {
+      sendCommand({ type: "enter_focus", focusId });
+    },
+    exitFocus: () => {
+      sendCommand({ type: "exit_focus" });
     },
     dispose: () => {
       if (disposed) {

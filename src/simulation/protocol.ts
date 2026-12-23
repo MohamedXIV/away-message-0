@@ -9,7 +9,16 @@ export type SimulationCommand =
       readonly type: "set_clock_speed";
       readonly speedMultiplier: ClockSpeedMultiplier;
     }
-  | { readonly type: "advance_clock_minutes"; readonly minutes: number };
+  | { readonly type: "advance_clock_minutes"; readonly minutes: number }
+  | {
+      readonly type: "travel_to_place";
+      readonly placeId: string;
+      readonly viewId?: string;
+      readonly travelMinutes?: number;
+    }
+  | { readonly type: "switch_view"; readonly viewId: string }
+  | { readonly type: "enter_focus"; readonly focusId: string }
+  | { readonly type: "exit_focus" };
 
 export type SimulationQuery =
   | { readonly type: "get_hud_projection" }
