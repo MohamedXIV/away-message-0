@@ -5,6 +5,10 @@ import {
   getClockParts,
   type WorldClockState,
 } from "../clock/worldClock";
+import {
+  createSaveDocument,
+  type SaveDocument,
+} from "../persistence/saveContracts";
 import type {
   HudProjection,
   PlaceFocusProjection,
@@ -35,6 +39,30 @@ export class SimulationEngine {
 
   public getState(): CanonicalSimulationState {
     return this.state;
+  }
+
+  public exportSave(slotId?: string, savedAtIso?: string): SaveDocument {
+    return createSaveDocument(this.state, slotId, savedAtIso);
+  }
+
+  public loadSave(save: SaveDocument): readonly SimulationEvent[] {
+    this.commit({
+      clock: {
+        totalGameMinutes: save.simulation.clock.totalGameMinutes,
+        fractionalRealMs: save.simulation.clock.fractionalRealMs,
+        paused: save.simulation.clock.paused,
+        speedMultiplier: save.simulation.clock.speedMultiplier,
+      },
+      activePlaceId: save.simulation.activePlaceId,
+      activeViewId: save.simulation.activeViewId,
+    });
+
+    return [
+      {
+        type: "hud_projection_updated",
+        projection: this.getHudProjection(),
+      },
+    ];
   }
 
   public getHudProjection(): HudProjection {
