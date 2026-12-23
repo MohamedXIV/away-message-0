@@ -143,6 +143,13 @@ export function App() {
     [hud?.activePlaceId, hud?.activeFocusId],
   );
 
+  // Physical Proximity Law: close the desktop CRT if the player leaves the desk focus station
+  useEffect(() => {
+    if (desktopOpen && activeFocus?.focusId !== "focus_home_desk") {
+      setDesktopOpen(false);
+    }
+  }, [desktopOpen, activeFocus?.focusId]);
+
   const presentationPlace = useMemo(
     () =>
       activePlace
@@ -370,7 +377,7 @@ export function App() {
                   );
                 })}
 
-              {/* Contextual Diegetic Action Pins */}
+              {/* Physical Proximity: PC can only be powered on while seated at the Desk Focus */}
               {activeFocus?.focusId === "focus_home_desk" && (
                 <button
                   type="button"
@@ -379,7 +386,7 @@ export function App() {
                   onClick={() => setDesktopOpen(true)}
                 >
                   <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">Power On 2005 PC</span>
+                  <span className="vn-hotspot-pin__label">Power On Desk PC</span>
                 </button>
               )}
 
@@ -405,7 +412,7 @@ export function App() {
                   >
                     <span className="vn-hotspot-pin__dot" />
                     <span className="vn-hotspot-pin__label">
-                      Corner Mart &amp; Shifts
+                      Enter Corner Mart
                     </span>
                   </button>
                 )}
@@ -445,7 +452,7 @@ export function App() {
             </div>
           )}
 
-          {/* Minimalist Floating Top HUD */}
+          {/* Minimalist Floating Top HUD (No global PC shortcut — physical proximity enforced) */}
           {hud && (
             <header className="vn-hud-top" aria-label="Game status HUD">
               <div className="vn-hud-pill vn-hud-pill--left">
@@ -551,20 +558,6 @@ export function App() {
                     onClick={() => toggleDrawer("bag")}
                   >
                     Bag
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      desktopOpen
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => {
-                      setActiveDrawer(null);
-                      setDesktopOpen((prev) => !prev);
-                    }}
-                  >
-                    PC
                   </button>
                   <button
                     type="button"
@@ -689,8 +682,8 @@ export function App() {
             </section>
           )}
 
-          {/* Diegetic 2005 CRT Monitor Frame for Desktop PC */}
-          {desktopOpen && hud && (
+          {/* Diegetic 2005 CRT Monitor Frame for Desktop PC (only when physically at desk) */}
+          {desktopOpen && hud && activeFocus?.focusId === "focus_home_desk" && (
             <div className="vn-crt-modal" role="dialog" aria-label="2005 Desktop PC">
               <div className="vn-crt-bezel">
                 <div className="vn-crt-screen">

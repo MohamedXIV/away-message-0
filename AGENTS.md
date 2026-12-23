@@ -12,8 +12,21 @@ Read these files in order:
 4. docs/ARCHITECTURE.md
 5. The relevant domain document
 6. docs/OPEN_DECISIONS.md when a task touches an unresolved area
+7. Living Engineering Memory & Salvage Knowledge Base (Google Drive):
+   https://docs.google.com/document/d/1mFvXs1H3J6Lr8FCrQrYkk1Uz9czDuPgJwM_ZuZpwMoQ/edit
+   (Shared Workspace Folder: https://drive.google.com/drive/folders/1NVS9b9F9XQXE0hAkQYkRwUGHUnTKUpjC)
+
+Always update the Google Drive Knowledge Base whenever new architectural lessons, salvage decisions, or anti-patterns are discovered so future sessions never lose context or repeat past mistakes.
 
 The documentation describes the intended project architecture. The current source code is only a bootstrap shell; do not assume that planned systems already exist.
+
+## Non-negotiable world & product laws
+
+- **Physical Proximity Law (Zero Magic Access):** Players must NEVER magically access a computer, shop, bed, storage container, or world facility from afar.
+  - **Computers:** Never add global hotkeys (such as `F2` or `Alt+R`) or floating HUD buttons that open the PC from anywhere. A computer can ONLY be used when physically at a real computer station (such as your assembled Home Desk PC, or a public terminal at the Library or Internet Cafe where you log into your online accounts just like real life).
+  - **Shops & Facilities:** Never allow buying from a shop unless the player is physically inside that shop interior. Every facility interaction must be grounded in physical presence at its authored place/space/station.
+- **Full-Screen Game-First UX (Zero Developer Dashboards):** Every player-facing screen must look and feel like an authentic, full-screen (`100vw x 100vh`) 2005 2D Visual Novel and Life-Sim game. Never ship stacked developer toolbars, debug cards, or dashboard layouts.
+- **Deep Systems, Not Shells:** Do not ship thin placeholder stubs and declare a feature complete. Salvage the deep systemic design from legacy `away-message` (Spatial Presence/Anchors/Venues, modular mutable props, Multi-OS evolution `orion48..70`, spatial/ambient audio with FMOD-ready adapter seam, clean single-writer kernel, Ink narrative) and `orionos` (Virtual PC filesystem/Software Registry/RAM-CPU-downloads simulation, progressive Fake Internet with bandwidth allocator, 5-layer character intelligence & Reality Envelope) WITHOUT inheriting legacy architectural mistakes (`LegacyFacade` inheritance, renderer authority leaks, global PC shortcuts, or hardcoded home IDs).
 
 ## Non-negotiable boundaries
 
