@@ -129,14 +129,36 @@ select {
   background: #331c1e;
 }
 
-.clock-bar {
+.clock-bar,
+.nav-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 24px;
   border-bottom: 1px solid #30313a;
   background: #13151b;
+}
+
+.nav-bar {
+  background: #15171e;
+}
+
+.nav-bar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-bar__label {
+  margin-right: 4px;
+  color: #85848a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .clock-bar__readout {
@@ -226,7 +248,8 @@ select {
     padding: 18px;
   }
 
-  .clock-bar {
+  .clock-bar,
+  .nav-bar {
     flex-direction: column;
     align-items: flex-start;
     padding: 12px 18px;

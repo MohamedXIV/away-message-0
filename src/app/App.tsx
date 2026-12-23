@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
@@ -6,7 +6,9 @@ import {
   PRESENTATION_MODE_LABELS,
   type WorldHostSnapshot,
   type WorldHostStatus,
+  type WorldInteractionEvent,
 } from "../presentation/babylon/createWorldRuntime";
+import { adaptPlaceToPresentation } from "../presentation/babylon/worldAdapter";
 import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
@@ -16,8 +18,15 @@ import {
   createSimulationClient,
   type SimulationClient,
 } from "../simulation/worker/createSimulationClient";
+import {
+  INITIAL_WORLD_ASSET_HINTS,
+  INITIAL_WORLD_CATALOG,
+} from "../world/catalog/initialWorldCatalog";
+import { WorldRegistry } from "../world/registry";
 
 import "./app.css";
+
+const WORLD_REGISTRY = new WorldRegistry(INITIAL_WORLD_CATALOG);
 
 const INITIAL_SNAPSHOT: WorldHostSnapshot = {
   status: "initializing",
@@ -57,6 +66,75 @@ export function App() {
     };
   }, []);
 
+  const activePlace = useMemo(
+    () => (hud?.activePlaceId ? WORLD_REGISTRY.getPlace(hud.activePlaceId) : null),
+    [hud?.activePlaceId],
+  );
+
+  const activeFocus = useMemo(
+    () =>
+      hud?.activePlaceId && hud.activeFocusId
+        ? WORLD_REGISTRY.getFocusTarget(hud.activePlaceId, hud.activeFocusId)
+        : null,
+    [hud?.activePlaceId, hud?.activeFocusId],
+  );
+
+  const presentationPlace = useMemo(
+    () =>
+      activePlace
+        ? adaptPlaceToPresentation(activePlace, hud?.activeFocusId ?? null)
+        : null,
+    [activePlace, hud?.activeFocusId],
+  );
+
+  const presentationViewId =
+    hud?.activeFocusId ?? hud?.activeViewId ?? activePlace?.defaultViewId;
+
+  const handleWorldInteraction = useCallback(
+    (event: WorldInteractionEvent): void => {
+      if (
+        event.kind !== "hotspot_primary" ||
+        !event.placeId ||
+        !event.viewId ||
+        !event.hotspotId
+      ) {
+        return;
+      }
+
+      const hotspot = WORLD_REGISTRY.findHotspot(
+        event.placeId,
+        event.viewId,
+        event.hotspotId,
+      );
+
+      if (!hotspot) {
+        return;
+      }
+
+      const client = simulationRef.current;
+      if (!client) {
+        return;
+      }
+
+      switch (hotspot.target.kind) {
+        case "view":
+          client.switchView(hotspot.target.viewId);
+          break;
+        case "focus":
+          client.enterFocus(hotspot.target.focusId);
+          break;
+        case "place":
+          client.travelToPlace(
+            hotspot.target.placeId,
+            hotspot.target.viewId,
+            hotspot.target.travelMinutes,
+          );
+          break;
+      }
+    },
+    [],
+  );
+
   const statusClassName =
     snapshot.status === "error"
       ? "runtime-status runtime-status--error"
@@ -74,6 +152,8 @@ export function App() {
     simulationRef.current?.setClockSpeed(speed);
   };
 
+  const places = WORLD_REGISTRY.listPlaces();
+
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -88,7 +168,9 @@ export function App() {
         <div className="runtime-card__header">
           <div>
             <p className="runtime-card__eyebrow">PRESENTATION RUNTIME</p>
-            <h2 id="runtime-title">Babylon.js</h2>
+            <h2 id="runtime-title">
+              {activePlace ? activePlace.displayName : "Babylon.js"}
+            </h2>
           </div>
           <div className="runtime-meta">
             <span className="runtime-mode">
@@ -132,15 +214,77 @@ export function App() {
           </div>
         )}
 
+        {activePlace && (
+          <div className="nav-bar" aria-label="Town and view navigation">
+            <div className="nav-bar__group">
+              <span className="nav-bar__label">Places</span>
+              {places.map((place) => (
+                <button
+                  key={place.placeId}
+                  type="button"
+                  className={
+                    place.placeId === activePlace.placeId
+                      ? "clock-button clock-button--active"
+                      : "clock-button"
+                  }
+                  onClick={() =>
+                    simulationRef.current?.travelToPlace(
+                      place.placeId,
+                      place.defaultViewId,
+                      place.placeId === activePlace.placeId ? 0 : 5,
+                    )
+                  }
+                >
+                  {place.displayName}
+                </button>
+              ))}
+            </div>
+            <div className="nav-bar__group">
+              <span className="nav-bar__label">Views</span>
+              {activePlace.views.map((view) => (
+                <button
+                  key={view.viewId}
+                  type="button"
+                  className={
+                    view.viewId === hud?.activeViewId && !activeFocus
+                      ? "clock-button clock-button--active"
+                      : "clock-button"
+                  }
+                  onClick={() => simulationRef.current?.switchView(view.viewId)}
+                >
+                  {view.label}
+                </button>
+              ))}
+              {activeFocus && (
+                <button
+                  type="button"
+                  className="clock-button clock-button--active"
+                  onClick={() => simulationRef.current?.exitFocus()}
+                >
+                  Exit {activeFocus.label}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <BabylonViewport
           mode={DEFAULT_PRESENTATION_MODE}
+          assets={INITIAL_WORLD_ASSET_HINTS}
+          place={presentationPlace}
+          viewId={presentationViewId}
           onSnapshotChange={setSnapshot}
+          onInteraction={handleWorldInteraction}
         />
 
         <p className="runtime-card__caption">
           {snapshot.errorMessage
             ? snapshot.errorMessage
-            : "Empty scene by design. Authored places and game content will be added in implementation tasks."}
+            : activeFocus
+              ? `Focused on ${activeFocus.label}.`
+              : activePlace
+                ? `${activePlace.summary} Click highlighted hotspots or use the navigation bar to move between views and places.`
+                : "Empty scene by design."}
         </p>
       </section>
 

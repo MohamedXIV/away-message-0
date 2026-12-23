@@ -23,10 +23,12 @@ export interface HudProjection {
   readonly clock: ClockProjection;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
+  readonly activeFocusId: string | null;
 }
 
 export interface PlaceFocusProjection {
   readonly revision: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
+  readonly activeFocusId: string | null;
 }

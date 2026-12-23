@@ -1,3 +1,6 @@
+import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
+import type { WorldCatalog } from "../../world/contracts";
+import { WorldRegistry } from "../../world/registry";
 import {
   advanceClockByGameMinutes,
   advanceClockByRealMs,
@@ -22,18 +25,30 @@ export interface CanonicalSimulationState {
   readonly clock: WorldClockState;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
+  readonly activeFocusId: string | null;
 }
 
 export class SimulationEngine {
+  private readonly worldRegistry: WorldRegistry;
   private state: CanonicalSimulationState;
 
-  public constructor(startMinuteOfDay?: number) {
+  public constructor(
+    startMinuteOfDay?: number,
+    worldCatalog: WorldCatalog = INITIAL_WORLD_CATALOG,
+  ) {
+    this.worldRegistry = new WorldRegistry(worldCatalog);
+
+    const defaultPlace = this.worldRegistry.getPlace(
+      this.worldRegistry.getTown().defaultPlaceId,
+    );
+
     this.state = {
       status: "starting",
       revision: 0,
       clock: createInitialClockState(startMinuteOfDay),
-      activePlaceId: null,
-      activeViewId: null,
+      activePlaceId: defaultPlace?.placeId ?? null,
+      activeViewId: defaultPlace?.defaultViewId ?? null,
+      activeFocusId: null,
     };
   }
 
@@ -55,6 +70,7 @@ export class SimulationEngine {
       },
       activePlaceId: save.simulation.activePlaceId,
       activeViewId: save.simulation.activeViewId,
+      activeFocusId: null,
     });
 
     return [
@@ -84,6 +100,7 @@ export class SimulationEngine {
       },
       activePlaceId: this.state.activePlaceId,
       activeViewId: this.state.activeViewId,
+      activeFocusId: this.state.activeFocusId,
     };
   }
 
@@ -92,6 +109,7 @@ export class SimulationEngine {
       revision: this.state.revision,
       activePlaceId: this.state.activePlaceId,
       activeViewId: this.state.activeViewId,
+      activeFocusId: this.state.activeFocusId,
     };
   }
 
@@ -175,6 +193,121 @@ export class SimulationEngine {
 
         this.commit({ clock: result.state });
         return this.buildClockEvents(result.dayRolledOver);
+      }
+
+      case "travel_to_place": {
+        const targetPlace = this.worldRegistry.getPlace(command.placeId);
+        if (!targetPlace) {
+          return [];
+        }
+
+        const requestedViewId = command.viewId ?? targetPlace.defaultViewId;
+        const targetView =
+          this.worldRegistry.getView(targetPlace.placeId, requestedViewId) ??
+          this.worldRegistry.getView(
+            targetPlace.placeId,
+            targetPlace.defaultViewId,
+          );
+
+        if (!targetView) {
+          return [];
+        }
+
+        const travelMinutes = command.travelMinutes ?? 0;
+        const clockResult =
+          travelMinutes > 0
+            ? advanceClockByGameMinutes(this.state.clock, travelMinutes)
+            : {
+                state: this.state.clock,
+                advancedGameMinutes: 0,
+                dayRolledOver: false,
+              };
+
+        this.commit({
+          clock: clockResult.state,
+          activePlaceId: targetPlace.placeId,
+          activeViewId: targetView.viewId,
+          activeFocusId: null,
+        });
+
+        return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "switch_view": {
+        if (!this.state.activePlaceId) {
+          return [];
+        }
+
+        const targetView = this.worldRegistry.getView(
+          this.state.activePlaceId,
+          command.viewId,
+        );
+        if (!targetView) {
+          return [];
+        }
+
+        if (
+          this.state.activeViewId === targetView.viewId &&
+          this.state.activeFocusId === null
+        ) {
+          return [];
+        }
+
+        this.commit({
+          activeViewId: targetView.viewId,
+          activeFocusId: null,
+        });
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "enter_focus": {
+        if (!this.state.activePlaceId) {
+          return [];
+        }
+
+        const focusTarget = this.worldRegistry.getFocusTarget(
+          this.state.activePlaceId,
+          command.focusId,
+        );
+        if (!focusTarget) {
+          return [];
+        }
+
+        if (this.state.activeFocusId === focusTarget.focusId) {
+          return [];
+        }
+
+        this.commit({
+          activeViewId: focusTarget.parentViewId,
+          activeFocusId: focusTarget.focusId,
+        });
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "exit_focus": {
+        if (this.state.activeFocusId === null) {
+          return [];
+        }
+
+        this.commit({ activeFocusId: null });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
       }
     }
   }
