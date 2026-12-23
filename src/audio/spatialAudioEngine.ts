@@ -57,7 +57,9 @@ export function resolveAmbienceForEnvironment(params: {
       return [
         { layerId: "amb_crt_subtle_hum", gain: 0.22, stereoPan: -0.35 },
         {
-          layerId: isNight ? "amb_night_crickets_muffled" : "amb_suburban_breeze_muffled",
+          layerId: isNight
+            ? "amb_night_crickets_muffled"
+            : "amb_suburban_breeze_muffled",
           gain: 0.28,
           stereoPan: 0.2,
         },
@@ -95,14 +97,10 @@ export function resolveAmbienceForEnvironment(params: {
 class HeadlessAudioBackend implements AudioBackendAdapter {
   public readonly backendId = "headless_silent" as const;
   public unlock(): void {}
-  public setBusVolume(_bus: SpatialAudioBus, _volume: number): void {}
-  public setMuted(_muted: boolean): void {}
-  public playCue(
-    _cueId: SpatialCueId,
-    _bus: SpatialAudioBus,
-    _stereoPan?: number,
-  ): void {}
-  public setAmbienceLayers(_layers: readonly AmbienceLayerSpec[]): void {}
+  public setBusVolume(): void {}
+  public setMuted(): void {}
+  public playCue(): void {}
+  public setAmbienceLayers(): void {}
   public dispose(): void {}
 }
 
