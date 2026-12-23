@@ -39,6 +39,17 @@ select {
   padding: 64px 0 32px;
 }
 
+.app-shell--high-contrast .runtime-card,
+.app-shell--high-contrast .clock-button,
+.app-shell--high-contrast .inventory-chip {
+  border-color: #f2eee8;
+}
+
+.app-shell--reduced-motion * {
+  transition: none !important;
+  animation: none !important;
+}
+
 .app-header {
   margin-bottom: 32px;
 }
@@ -165,6 +176,53 @@ select {
   background: #13161d;
 }
 
+.character-panel {
+  border-bottom: 1px solid #30313a;
+  background: #141824;
+}
+
+.character-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 24px;
+}
+
+.character-panel__section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-panel__error {
+  margin: 0;
+  color: #f0b5b9;
+  font-size: 0.78rem;
+}
+
+.vn-dialogue-box {
+  padding: 14px 24px;
+  border-bottom: 1px solid #3b3648;
+  background: #1b1926;
+}
+
+.vn-dialogue-box__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.vn-dialogue-box__text {
+  margin: 0;
+  color: #f2eee8;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
 .inventory-group {
   display: flex;
   flex-wrap: wrap;
@@ -256,6 +314,7 @@ select {
 
 .clock-bar__controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }

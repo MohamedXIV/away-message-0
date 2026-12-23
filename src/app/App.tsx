@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
 import type { DesktopState } from "../desktop/contracts";
 import { createInitialDesktopState } from "../desktop/desktopReducer";
 import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
+import type { DialogueTopicId } from "../narrative/dialogueSeam";
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
   DEFAULT_PRESENTATION_MODE,
@@ -13,6 +15,13 @@ import {
   type WorldInteractionEvent,
 } from "../presentation/babylon/createWorldRuntime";
 import { adaptPlaceToPresentation } from "../presentation/babylon/worldAdapter";
+import {
+  DEFAULT_ACCESSIBILITY_PREFERENCES,
+  SilentOfflineAudioAdapter,
+  selectPerformanceProfileForPreferences,
+  type AccessibilityPreferences,
+  type SupportedTextScale,
+} from "../production/audioAndAccessibility";
 import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
@@ -55,16 +64,38 @@ const STATUS_LABELS: Readonly<Record<WorldHostStatus, string>> = {
   error: "Error",
 };
 
+const DIALOGUE_TOPICS: readonly {
+  readonly id: DialogueTopicId;
+  readonly label: string;
+}[] = [
+  { id: "greeting", label: "Greet" },
+  { id: "study_notes", label: "Study" },
+  { id: "town_talk", label: "Town" },
+  { id: "exam_prep", label: "Exams" },
+];
+
+const TEXT_SCALE_OPTIONS: readonly SupportedTextScale[] = [1, 1.15, 1.3];
+
 export function App() {
   const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
   const [hud, setHud] = useState<HudProjection | null>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
+  const [characterOpen, setCharacterOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [desktopState, setDesktopState] = useState<DesktopState>(() =>
     createInitialDesktopState("on"),
   );
+  const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
+    DEFAULT_ACCESSIBILITY_PREFERENCES,
+  );
+  const [audioMuted, setAudioMuted] = useState(false);
+  const audioRef = useRef<SilentOfflineAudioAdapter | null>(null);
   const simulationRef = useRef<SimulationClient | null>(null);
 
   useEffect(() => {
+    const audio = new SilentOfflineAudioAdapter();
+    audioRef.current = audio;
+
     const client = createSimulationClient();
     simulationRef.current = client;
 
@@ -76,7 +107,9 @@ export function App() {
     return () => {
       unsubscribe();
       client.dispose();
+      audio.dispose();
       simulationRef.current = null;
+      audioRef.current = null;
     };
   }, []);
 
@@ -142,6 +175,8 @@ export function App() {
         return;
       }
 
+      audioRef.current?.playSfx("sfx_hotspot_click");
+
       switch (hotspot.target.kind) {
         case "view":
           client.switchView(hotspot.target.viewId);
@@ -178,6 +213,14 @@ export function App() {
     simulationRef.current?.setClockSpeed(speed);
   };
 
+  const handleToggleMute = (): void => {
+    setAudioMuted((prev) => {
+      const next = !prev;
+      audioRef.current?.setMuted(next);
+      return next;
+    });
+  };
+
   const places = WORLD_REGISTRY.listPlaces();
   const placeContainers = useMemo(
     () =>
@@ -190,8 +233,19 @@ export function App() {
   );
   const firstPlaceContainer = placeContainers[0] ?? null;
 
+  const shellClassName = [
+    "app-shell",
+    a11yPrefs.highContrastUi ? "app-shell--high-contrast" : "",
+    a11yPrefs.reducedMotion ? "app-shell--reduced-motion" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <main className="app-shell">
+    <main
+      className={shellClassName}
+      style={{ fontSize: `${Math.round(a11yPrefs.textScale * 100)}%` }}
+    >
       <header className="app-header">
         <p className="app-eyebrow">PROJECT FOUNDATION</p>
         <h1>Away Message</h1>
@@ -232,6 +286,14 @@ export function App() {
               <span className="clock-bar__stat">
                 {`Study ${hud.activities.studyScore}`}
               </span>
+              <span className="clock-bar__stat">
+                {hud.narrative.exam.studentRank !== null
+                  ? `Rank #${hud.narrative.exam.studentRank}`
+                  : "Unranked"}
+              </span>
+              <span className="clock-bar__stat">
+                {`${hud.narrative.exam.nextExamKind === "major_exam" ? "Major Exam" : "Midterm"} in ${hud.narrative.exam.daysUntilExam}d`}
+              </span>
             </div>
             <div className="clock-bar__controls">
               <button
@@ -244,6 +306,28 @@ export function App() {
                 onClick={() => setDesktopOpen((prev) => !prev)}
               >
                 {desktopOpen ? "Close Desktop PC" : "Desktop PC"}
+              </button>
+              <button
+                type="button"
+                className={
+                  characterOpen
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() => setCharacterOpen((prev) => !prev)}
+              >
+                Character
+              </button>
+              <button
+                type="button"
+                className={
+                  settingsOpen
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() => setSettingsOpen((prev) => !prev)}
+              >
+                Settings
               </button>
               <button
                 type="button"
@@ -268,6 +352,108 @@ export function App() {
               ))}
             </div>
           </div>
+        )}
+
+        {settingsOpen && (
+          <div className="transit-bar" aria-label="Accessibility and audio settings">
+            <span className="nav-bar__label">
+              {`Profile: ${selectPerformanceProfileForPreferences(a11yPrefs)}`}
+            </span>
+            <div className="nav-bar__group">
+              <button
+                type="button"
+                className={
+                  a11yPrefs.highContrastUi
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() =>
+                  setA11yPrefs((prev) => ({
+                    ...prev,
+                    highContrastUi: !prev.highContrastUi,
+                  }))
+                }
+              >
+                High Contrast
+              </button>
+              <button
+                type="button"
+                className={
+                  a11yPrefs.reducedMotion
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() =>
+                  setA11yPrefs((prev) => ({
+                    ...prev,
+                    reducedMotion: !prev.reducedMotion,
+                  }))
+                }
+              >
+                Reduced Motion
+              </button>
+              <button
+                type="button"
+                className={
+                  a11yPrefs.lowEndMode
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() =>
+                  setA11yPrefs((prev) => ({
+                    ...prev,
+                    lowEndMode: !prev.lowEndMode,
+                  }))
+                }
+              >
+                Low-End Mode
+              </button>
+              <button
+                type="button"
+                className={
+                  audioMuted
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={handleToggleMute}
+              >
+                {audioMuted ? "Unmute Audio" : "Mute Audio"}
+              </button>
+              {TEXT_SCALE_OPTIONS.map((scale) => (
+                <button
+                  key={scale}
+                  type="button"
+                  className={
+                    a11yPrefs.textScale === scale
+                      ? "clock-button clock-button--active"
+                      : "clock-button"
+                  }
+                  onClick={() =>
+                    setA11yPrefs((prev) => ({ ...prev, textScale: scale }))
+                  }
+                >
+                  {`${Math.round(scale * 100)}%`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {characterOpen && hud && (
+          <CharacterCreatorPanel
+            initialDraft={{
+              displayName: hud.protagonist.displayName,
+              allocatedAttributes: hud.protagonist.baseAttributes,
+              traitIds: hud.protagonist.traitIds,
+              perkIds: hud.protagonist.perkIds,
+              appearance: hud.protagonist.appearance,
+            }}
+            onApplyDraft={(draft) => {
+              simulationRef.current?.applyCharacterDraft(draft);
+              setCharacterOpen(false);
+            }}
+            onClose={() => setCharacterOpen(false)}
+          />
         )}
 
         {desktopOpen && hud && (
@@ -339,6 +525,57 @@ export function App() {
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {hud && hud.narrative.presentNpcs.length > 0 && (
+          <div className="transit-bar" aria-label="Characters present here">
+            <span className="nav-bar__label">People Here</span>
+            <div className="nav-bar__group">
+              {hud.narrative.presentNpcs.map((npc) => (
+                <span key={npc.npcId} className="inventory-chip">
+                  <span>{`${npc.displayName} (${npc.activityLabel})`}</span>
+                  {DIALOGUE_TOPICS.map((topic) => (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      className="inventory-action"
+                      onClick={() =>
+                        simulationRef.current?.talkToNpc(npc.npcId, topic.id)
+                      }
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {hud?.narrative.activeDialogue && (
+          <div className="vn-dialogue-box" aria-label="Character dialogue">
+            <div className="vn-dialogue-box__header">
+              <strong>{hud.narrative.activeDialogue.speakerName}</strong>
+              <div className="nav-bar__group">
+                <span className="runtime-mode">
+                  {hud.narrative.activeDialogue.expression}
+                </span>
+                <span className="clock-bar__stat">
+                  {`Affinity ${hud.narrative.activeDialogue.affinity} · Trust ${hud.narrative.activeDialogue.trust}`}
+                </span>
+                <button
+                  type="button"
+                  className="clock-button"
+                  onClick={() => simulationRef.current?.closeDialogue()}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <p className="vn-dialogue-box__text">
+              {hud.narrative.activeDialogue.text}
+            </p>
           </div>
         )}
 
