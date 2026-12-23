@@ -33,6 +33,12 @@ export const INITIAL_WORLD_ASSET_HINTS: readonly WorldAssetHint[] = [
     accentHex: "#38524b",
   },
   {
+    assetId: "backdrop_neighborhood_corner_mart",
+    kind: "backdrop",
+    label: "Neighborhood — Corner Mart Interior",
+    accentHex: "#2f5951",
+  },
+  {
     assetId: "backdrop_neighborhood_bus_stop",
     kind: "backdrop",
     label: "Neighborhood — Corner Bus Stop",
@@ -61,6 +67,18 @@ export const INITIAL_WORLD_ASSET_HINTS: readonly WorldAssetHint[] = [
     kind: "backdrop",
     label: "High School — Classroom Seat",
     accentHex: "#4a4354",
+  },
+  {
+    assetId: "backdrop_school_library",
+    kind: "backdrop",
+    label: "High School — Campus Library",
+    accentHex: "#4e3f35",
+  },
+  {
+    assetId: "backdrop_school_library_pc_focus",
+    kind: "backdrop",
+    label: "High School — Library Public Terminal",
+    accentHex: "#2c3d4f",
   },
 ] as const;
 
@@ -130,7 +148,7 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
           hotspots: [
             {
               hotspotId: "hotspot_home_to_desk",
-              label: "Inspect Desk & PC",
+              label: "Sit at Desk & PC",
               bounds: { x: 0.14, y: 0.42, width: 0.24, height: 0.3 },
               cursorHint: "inspect",
               target: { kind: "focus", focusId: "focus_home_desk" },
@@ -197,7 +215,7 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
       placeId: "place_neighborhood",
       districtId: "district_residential",
       displayName: "Neighborhood",
-      summary: "Quiet residential street with the corner bus stop.",
+      summary: "Quiet residential street with the Corner Mart and Route 1 bus stop.",
       defaultMode: "2d_vn",
       defaultViewId: "view_neighborhood_street",
       connectedPlaceIds: ["place_home", "place_school"],
@@ -206,6 +224,11 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
           spaceId: "space_neighborhood_street",
           label: "Residential Street",
           indoor: false,
+        },
+        {
+          spaceId: "space_neighborhood_corner_mart",
+          label: "Corner Mart Interior",
+          indoor: true,
         },
         {
           spaceId: "space_neighborhood_bus_stop",
@@ -246,21 +269,48 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
             {
               hotspotId: "hotspot_street_to_bus_stop",
               label: "Walk to Bus Stop",
-              bounds: { x: 0.42, y: 0.4, width: 0.2, height: 0.32 },
+              bounds: { x: 0.36, y: 0.4, width: 0.2, height: 0.32 },
               cursorHint: "travel",
               target: { kind: "view", viewId: "view_neighborhood_bus_stop" },
             },
             {
-              hotspotId: "hotspot_street_to_school",
-              label: "Walk to High School",
-              bounds: { x: 0.72, y: 0.36, width: 0.2, height: 0.4 },
+              hotspotId: "hotspot_street_to_corner_mart",
+              label: "Enter Corner Mart",
+              bounds: { x: 0.64, y: 0.34, width: 0.24, height: 0.36 },
               cursorHint: "travel",
-              target: {
-                kind: "place",
-                placeId: "place_school",
-                viewId: "view_school_entrance",
-                travelMinutes: 15,
-              },
+              target: { kind: "view", viewId: "view_neighborhood_corner_mart" },
+            },
+          ],
+        },
+        {
+          viewId: "view_neighborhood_corner_mart",
+          spaceId: "space_neighborhood_corner_mart",
+          label: "Corner Mart",
+          backdropAssetId: "backdrop_neighborhood_corner_mart",
+          supportedModes: ["2d_vn"],
+          anchors: [
+            {
+              anchorId: "anchor_corner_mart_counter",
+              label: "Checkout Counter",
+              role: "character_slot",
+              x: 0.52,
+              y: 0.66,
+            },
+          ],
+          stations: [
+            {
+              stationId: "station_corner_mart_counter",
+              label: "Checkout Counter",
+              kind: "shop_counter",
+            },
+          ],
+          hotspots: [
+            {
+              hotspotId: "hotspot_corner_mart_to_street",
+              label: "Exit to Street",
+              bounds: { x: 0.08, y: 0.38, width: 0.18, height: 0.42 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_neighborhood_street" },
             },
           ],
         },
@@ -296,7 +346,7 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
             },
             {
               hotspotId: "hotspot_bus_stop_to_school",
-              label: "Head to High School",
+              label: "Walk to High School",
               bounds: { x: 0.68, y: 0.36, width: 0.22, height: 0.4 },
               cursorHint: "travel",
               target: {
@@ -315,7 +365,7 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
       placeId: "place_school",
       districtId: "district_school",
       displayName: "High School",
-      summary: "Local high school campus for senior year classes.",
+      summary: "Local high school campus for senior year classes and library study.",
       defaultMode: "2d_vn",
       defaultViewId: "view_school_entrance",
       connectedPlaceIds: ["place_neighborhood"],
@@ -340,6 +390,11 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
         {
           spaceId: "space_school_classroom",
           label: "Senior Classroom",
+          indoor: true,
+        },
+        {
+          spaceId: "space_school_library",
+          label: "Campus Library",
           indoor: true,
         },
       ],
@@ -418,6 +473,13 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
               target: { kind: "view", viewId: "view_school_entrance" },
             },
             {
+              hotspotId: "hotspot_hallway_to_library",
+              label: "Enter Campus Library",
+              bounds: { x: 0.38, y: 0.34, width: 0.2, height: 0.42 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_school_library" },
+            },
+            {
               hotspotId: "hotspot_hallway_to_classroom",
               label: "Enter Senior Classroom",
               bounds: { x: 0.68, y: 0.32, width: 0.22, height: 0.46 },
@@ -466,6 +528,46 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
             },
           ],
         },
+        {
+          viewId: "view_school_library",
+          spaceId: "space_school_library",
+          label: "Campus Library",
+          backdropAssetId: "backdrop_school_library",
+          supportedModes: ["2d_vn"],
+          anchors: [
+            {
+              anchorId: "anchor_school_library_table",
+              label: "Study Table",
+              role: "character_slot",
+              x: 0.48,
+              y: 0.66,
+            },
+          ],
+          stations: [
+            {
+              stationId: "station_school_library_pc",
+              label: "Library Public Terminal #2",
+              kind: "computer_terminal",
+              focusTargetId: "focus_school_library_pc",
+            },
+          ],
+          hotspots: [
+            {
+              hotspotId: "hotspot_library_to_hallway",
+              label: "Exit to Hallway",
+              bounds: { x: 0.08, y: 0.38, width: 0.2, height: 0.4 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_school_hallway" },
+            },
+            {
+              hotspotId: "hotspot_library_to_pc",
+              label: "Sit at Library PC",
+              bounds: { x: 0.66, y: 0.44, width: 0.24, height: 0.32 },
+              cursorHint: "inspect",
+              target: { kind: "focus", focusId: "focus_school_library_pc" },
+            },
+          ],
+        },
       ],
       focusTargets: [
         {
@@ -474,6 +576,13 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
           backdropAssetId: "backdrop_school_desk_focus",
           parentViewId: "view_school_classroom",
           stationId: "station_school_seat",
+        },
+        {
+          focusId: "focus_school_library_pc",
+          label: "Library Public Terminal",
+          backdropAssetId: "backdrop_school_library_pc_focus",
+          parentViewId: "view_school_library",
+          stationId: "station_school_library_pc",
         },
       ],
     },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
 import type { DesktopState } from "../desktop/contracts";
 import { createInitialDesktopState } from "../desktop/desktopReducer";
@@ -20,7 +21,6 @@ import {
 } from "../presentation/vn/VnSceneArt";
 import {
   DEFAULT_ACCESSIBILITY_PREFERENCES,
-  SilentOfflineAudioAdapter,
   selectPerformanceProfileForPreferences,
   type AccessibilityPreferences,
   type SupportedTextScale,
@@ -40,6 +40,7 @@ import {
 } from "../world/catalog/initialWorldCatalog";
 import { WorldRegistry } from "../world/registry";
 import { evaluatePlaceOpeningHours } from "../world/schedule";
+import { canAccessFacilityInSpace } from "../world/spatialPresence";
 import {
   INITIAL_TRANSIT_CATALOG,
   formatCurrencyCents,
@@ -94,11 +95,11 @@ export function App() {
     DEFAULT_ACCESSIBILITY_PREFERENCES,
   );
   const [audioMuted, setAudioMuted] = useState(false);
-  const audioRef = useRef<SilentOfflineAudioAdapter | null>(null);
+  const audioRef = useRef<SpatialAudioEngine | null>(null);
   const simulationRef = useRef<SimulationClient | null>(null);
 
   useEffect(() => {
-    const audio = new SilentOfflineAudioAdapter();
+    const audio = new SpatialAudioEngine();
     audioRef.current = audio;
 
     const client = createSimulationClient();
@@ -135,6 +136,15 @@ export function App() {
     );
   }, [activePlace, hud?.activeViewId]);
 
+  const activeSpace = useMemo(() => {
+    if (!activePlace || !activeView) {
+      return null;
+    }
+    return (
+      activePlace.spaces.find((s) => s.spaceId === activeView.spaceId) ?? null
+    );
+  }, [activePlace, activeView]);
+
   const activeFocus = useMemo(
     () =>
       hud?.activePlaceId && hud.activeFocusId
@@ -143,12 +153,28 @@ export function App() {
     [hud?.activePlaceId, hud?.activeFocusId],
   );
 
-  // Physical Proximity Law: close the desktop CRT if the player leaves the desk focus station
+  const isAtComputerStation =
+    activeFocus?.focusId === "focus_home_desk" ||
+    activeFocus?.focusId === "focus_school_library_pc";
+
+  // Physical Proximity Law: close CRT monitor if player leaves the computer station
   useEffect(() => {
-    if (desktopOpen && activeFocus?.focusId !== "focus_home_desk") {
+    if (desktopOpen && !isAtComputerStation) {
       setDesktopOpen(false);
     }
-  }, [desktopOpen, activeFocus?.focusId]);
+  }, [desktopOpen, isAtComputerStation]);
+
+  // Sync spatial ambience whenever space or hour changes
+  useEffect(() => {
+    if (!hud || !activeSpace) {
+      return;
+    }
+    audioRef.current?.syncEnvironmentAmbience({
+      spaceId: activeSpace.spaceId,
+      indoor: activeSpace.indoor,
+      hour: hud.clock.hour,
+    });
+  }, [hud, activeSpace]);
 
   const presentationPlace = useMemo(
     () =>
@@ -199,7 +225,7 @@ export function App() {
         return;
       }
 
-      audioRef.current?.playSfx("sfx_hotspot_click");
+      audioRef.current?.playCue("cue_hotspot_click", "sfx");
 
       switch (hotspot.target.kind) {
         case "view":
@@ -255,6 +281,21 @@ export function App() {
   );
   const firstPlaceContainer = placeContainers[0] ?? null;
 
+  // Physical Proximity Law: Corner Mart shopping is ONLY allowed inside Corner Mart interior
+  const insideCornerMart = canAccessFacilityInSpace({
+    playerPlaceId: hud?.activePlaceId ?? null,
+    playerSpaceId: activeSpace?.spaceId ?? null,
+    requiredPlaceId: "place_neighborhood",
+    requiredSpaceId: "space_neighborhood_corner_mart",
+  });
+
+  const accessibleShops = useMemo(() => {
+    if (!hud) return [];
+    return hud.activities.shops.filter((shop) =>
+      shop.shopId === "shop_corner_mart" ? insideCornerMart : true,
+    );
+  }, [hud, insideCornerMart]);
+
   const shellClassName = [
     "vn-game-root",
     a11yPrefs.highContrastUi ? "vn-game-root--high-contrast" : "",
@@ -309,6 +350,7 @@ export function App() {
                 type="button"
                 className="vn-title-btn vn-title-btn--primary"
                 onClick={() => {
+                  audioRef.current?.unlock();
                   setScreen("play");
                   setActiveDrawer("character");
                 }}
@@ -318,7 +360,10 @@ export function App() {
               <button
                 type="button"
                 className="vn-title-btn"
-                onClick={() => setScreen("play")}
+                onClick={() => {
+                  audioRef.current?.unlock();
+                  setScreen("play");
+                }}
               >
                 Continue
               </button>
@@ -326,6 +371,7 @@ export function App() {
                 type="button"
                 className="vn-title-btn"
                 onClick={() => {
+                  audioRef.current?.unlock();
                   setScreen("play");
                   setActiveDrawer("settings");
                 }}
@@ -377,16 +423,23 @@ export function App() {
                   );
                 })}
 
-              {/* Physical Proximity: PC can only be powered on while seated at the Desk Focus */}
-              {activeFocus?.focusId === "focus_home_desk" && (
+              {/* Physical Proximity: PC can ONLY be powered on at physical computer stations */}
+              {isAtComputerStation && (
                 <button
                   type="button"
                   className="vn-hotspot-pin vn-hotspot-pin--accent"
                   style={{ left: "44%", top: "44%" }}
-                  onClick={() => setDesktopOpen(true)}
+                  onClick={() => {
+                    audioRef.current?.playCue("cue_os_boot", "os_ui");
+                    setDesktopOpen(true);
+                  }}
                 >
                   <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">Power On Desk PC</span>
+                  <span className="vn-hotspot-pin__label">
+                    {activeFocus?.focusId === "focus_school_library_pc"
+                      ? "Log In on Library PC"
+                      : "Power On Desk PC"}
+                  </span>
                 </button>
               )}
 
@@ -402,20 +455,19 @@ export function App() {
                 </button>
               )}
 
-              {!activeFocus &&
-                activePlace.placeId === "place_neighborhood" && (
-                  <button
-                    type="button"
-                    className="vn-hotspot-pin vn-hotspot-pin--accent"
-                    style={{ left: "76%", top: "48%" }}
-                    onClick={() => toggleDrawer("actions")}
-                  >
-                    <span className="vn-hotspot-pin__dot" />
-                    <span className="vn-hotspot-pin__label">
-                      Enter Corner Mart
-                    </span>
-                  </button>
-                )}
+              {!activeFocus && insideCornerMart && (
+                <button
+                  type="button"
+                  className="vn-hotspot-pin vn-hotspot-pin--accent"
+                  style={{ left: "52%", top: "56%" }}
+                  onClick={() => toggleDrawer("actions")}
+                >
+                  <span className="vn-hotspot-pin__dot" />
+                  <span className="vn-hotspot-pin__label">
+                    Checkout Counter &amp; Shifts
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -452,7 +504,7 @@ export function App() {
             </div>
           )}
 
-          {/* Minimalist Floating Top HUD (No global PC shortcut — physical proximity enforced) */}
+          {/* Minimalist Floating Top HUD (Physical proximity enforced — zero global PC shortcut) */}
           {hud && (
             <header className="vn-hud-top" aria-label="Game status HUD">
               <div className="vn-hud-pill vn-hud-pill--left">
@@ -682,8 +734,8 @@ export function App() {
             </section>
           )}
 
-          {/* Diegetic 2005 CRT Monitor Frame for Desktop PC (only when physically at desk) */}
-          {desktopOpen && hud && activeFocus?.focusId === "focus_home_desk" && (
+          {/* Diegetic 2005 CRT Monitor Frame (only when physically at a computer station) */}
+          {desktopOpen && hud && isAtComputerStation && (
             <div className="vn-crt-modal" role="dialog" aria-label="2005 Desktop PC">
               <div className="vn-crt-bezel">
                 <div className="vn-crt-screen">
@@ -696,7 +748,11 @@ export function App() {
                   />
                 </div>
                 <div className="vn-crt-chin">
-                  <span className="vn-crt-brand">HOMETOWN CRT · 2005</span>
+                  <span className="vn-crt-brand">
+                    {activeFocus?.focusId === "focus_school_library_pc"
+                      ? "CAMPUS LIBRARY TERMINAL #2 · ORION 4.8"
+                      : "HOMETOWN CRT · ORION 5.0"}
+                  </span>
                   <div className="vn-crt-controls">
                     <span className="vn-crt-led" />
                     <button
@@ -704,7 +760,7 @@ export function App() {
                       className="vn-crt-power"
                       onClick={() => setDesktopOpen(false)}
                     >
-                      Power Off
+                      Step Away
                     </button>
                   </div>
                 </div>
@@ -712,7 +768,7 @@ export function App() {
             </div>
           )}
 
-          {/* Slide-Over Modals for Map, Actions, Bag, Profile, Settings */}
+          {/* Slide-Over Modals */}
           {activeDrawer === "character" && hud && (
             <div className="vn-modal-backdrop" role="dialog" aria-label="Character Creator">
               <div className="vn-modal-card vn-modal-card--wide">
@@ -821,7 +877,7 @@ export function App() {
             <div className="vn-modal-backdrop" role="dialog" aria-label="Local Actions">
               <div className="vn-modal-card">
                 <div className="vn-modal-head">
-                  <h2>{`${activePlace.displayName} — Activities`}</h2>
+                  <h2>{`${activeView?.label ?? activePlace.displayName} — Local Actions`}</h2>
                   <button
                     type="button"
                     className="vn-close-btn"
@@ -833,7 +889,7 @@ export function App() {
 
                 {hud.activities.activities.length > 0 && (
                   <div className="vn-modal-section">
-                    <h3>Things To Do</h3>
+                    <h3>Things To Do Here</h3>
                     <div className="vn-btn-grid">
                       {hud.activities.activities.map((activity) => (
                         <button
@@ -870,36 +926,45 @@ export function App() {
                   </div>
                 )}
 
-                {hud.activities.shops.map((shop) => (
-                  <div key={shop.shopId} className="vn-modal-section">
-                    <h3>
-                      {shop.isOpen
-                        ? shop.displayName
-                        : `${shop.displayName} (Closed)`}
-                    </h3>
-                    <div className="vn-btn-grid">
-                      {shop.items.map((item) => (
-                        <button
-                          key={item.definitionId}
-                          type="button"
-                          className="vn-action-btn"
-                          disabled={!shop.isOpen || item.remainingStock <= 0}
-                          onClick={() =>
-                            simulationRef.current?.buyShopItem(
-                              shop.shopId,
-                              item.definitionId,
-                            )
-                          }
-                        >
-                          <strong>{item.displayName}</strong>
-                          <span>
-                            {`${formatCurrencyCents(item.priceCents)} · Stock ${item.remainingStock}`}
-                          </span>
-                        </button>
-                      ))}
+                {accessibleShops.length > 0 ? (
+                  accessibleShops.map((shop) => (
+                    <div key={shop.shopId} className="vn-modal-section">
+                      <h3>
+                        {shop.isOpen
+                          ? shop.displayName
+                          : `${shop.displayName} (Closed)`}
+                      </h3>
+                      <div className="vn-btn-grid">
+                        {shop.items.map((item) => (
+                          <button
+                            key={item.definitionId}
+                            type="button"
+                            className="vn-action-btn"
+                            disabled={!shop.isOpen || item.remainingStock <= 0}
+                            onClick={() => {
+                              audioRef.current?.playCue("cue_cash_register", "sfx");
+                              simulationRef.current?.buyShopItem(
+                                shop.shopId,
+                                item.definitionId,
+                              );
+                            }}
+                          >
+                            <strong>{item.displayName}</strong>
+                            <span>
+                              {`${formatCurrencyCents(item.priceCents)} · Stock ${item.remainingStock}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  activePlace.placeId === "place_neighborhood" && (
+                    <p className="vn-modal-note">
+                      Step inside the Corner Mart to browse shelves or buy items.
+                    </p>
+                  )
+                )}
 
                 {hud.activities.jobs.length > 0 && (
                   <div className="vn-modal-section">
