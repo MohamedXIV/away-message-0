@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { DesktopState } from "../desktop/contracts";
+import { createInitialDesktopState } from "../desktop/desktopReducer";
+import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
@@ -55,6 +58,10 @@ const STATUS_LABELS: Readonly<Record<WorldHostStatus, string>> = {
 export function App() {
   const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
   const [hud, setHud] = useState<HudProjection | null>(null);
+  const [desktopOpen, setDesktopOpen] = useState(false);
+  const [desktopState, setDesktopState] = useState<DesktopState>(() =>
+    createInitialDesktopState("on"),
+  );
   const simulationRef = useRef<SimulationClient | null>(null);
 
   useEffect(() => {
@@ -229,6 +236,17 @@ export function App() {
             <div className="clock-bar__controls">
               <button
                 type="button"
+                className={
+                  desktopOpen
+                    ? "clock-button clock-button--active"
+                    : "clock-button"
+                }
+                onClick={() => setDesktopOpen((prev) => !prev)}
+              >
+                {desktopOpen ? "Close Desktop PC" : "Desktop PC"}
+              </button>
+              <button
+                type="button"
                 className="clock-button"
                 onClick={handleTogglePause}
               >
@@ -250,6 +268,16 @@ export function App() {
               ))}
             </div>
           </div>
+        )}
+
+        {desktopOpen && hud && (
+          <DesktopShellOverlay
+            state={desktopState}
+            formattedTime={hud.clock.formattedTime}
+            currentDay={hud.clock.dayNumber}
+            onStateChange={setDesktopState}
+            onExitDesktop={() => setDesktopOpen(false)}
+          />
         )}
 
         {activePlace && hud && (
