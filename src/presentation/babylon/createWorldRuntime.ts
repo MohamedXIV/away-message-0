@@ -5,6 +5,8 @@ export {
   DEFAULT_PRESENTATION_MODE,
   PRESENTATION_MODES,
   PRESENTATION_MODE_LABELS,
+  type AssetKind,
+  type AssetManifestEntry,
   type HotspotCursorHint,
   type HotspotDescriptor,
   type NormalizedRect,
@@ -19,6 +21,7 @@ export {
   type WorldHostStatus,
   type WorldInteractionEvent,
   type WorldInteractionKind,
+  type WorldInteractionListener,
 } from "./contracts";
 
 export function createWorldRuntime(
