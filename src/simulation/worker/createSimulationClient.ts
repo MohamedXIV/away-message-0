@@ -4,6 +4,8 @@ import {
   INITIAL_ACTIVITY_CATALOG,
   createInitialShopStock,
 } from "../../activities/initialActivityCatalog";
+import { createDefaultProtagonistProfile } from "../../characters/characterCreation";
+import type { CharacterDraft } from "../../characters/contracts";
 import type {
   ItemLocation,
   TerminalDisposition,
@@ -58,6 +60,7 @@ export interface SimulationClient {
   orderParcel: (definitionId: string) => void;
   workShift: (jobId: string) => void;
   performActivity: (activityId: string) => void;
+  applyCharacterDraft: (draft: CharacterDraft) => void;
   dispose: () => void;
 }
 
@@ -67,6 +70,7 @@ function createInitialHudProjection(): HudProjection {
   const registry = new WorldRegistry(INITIAL_WORLD_CATALOG);
   const defaultPlace = registry.getPlace(registry.getTown().defaultPlaceId);
   const activePlaceId = defaultPlace?.placeId ?? null;
+  const protagonist = createDefaultProtagonistProfile();
 
   return {
     revision: 0,
@@ -104,6 +108,15 @@ function createInitialHudProjection(): HudProjection {
       activityCatalog: INITIAL_ACTIVITY_CATALOG,
       itemCatalog: INITIAL_ITEM_CATALOG,
     }),
+    protagonist: {
+      displayName: protagonist.displayName,
+      baseAttributes: protagonist.baseAttributes,
+      effectiveAttributes: protagonist.effectiveAttributes,
+      traitIds: protagonist.traitIds,
+      perkIds: protagonist.perkIds,
+      appearance: protagonist.appearance,
+      expression: protagonist.expression,
+    },
   };
 }
 
@@ -292,6 +305,12 @@ export function createSimulationClient(): SimulationClient {
       sendCommand({
         type: "perform_activity",
         activityId,
+      });
+    },
+    applyCharacterDraft: (draft) => {
+      sendCommand({
+        type: "apply_character_draft",
+        draft,
       });
     },
     dispose: () => {

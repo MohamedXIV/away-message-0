@@ -3,6 +3,11 @@ import {
   DEFAULT_STARTING_ENERGY,
   createInitialShopStock,
 } from "../../activities/initialActivityCatalog";
+import {
+  createDefaultProtagonistProfile,
+  validateCharacterDraft,
+} from "../../characters/characterCreation";
+import type { CharacterProfile } from "../../characters/contracts";
 import type {
   ItemInstance,
   ItemLocation,
@@ -40,6 +45,7 @@ export interface SaveSimulationSnapshotV1 {
   readonly parcels?: readonly ParcelOrder[];
   readonly workedJobKeys?: readonly string[];
   readonly nextItemSeq?: number;
+  readonly protagonist?: CharacterProfile;
 }
 
 export interface SaveDocumentV1 {
@@ -251,6 +257,60 @@ function parseParcels(raw: unknown): readonly ParcelOrder[] | null {
   return parsed;
 }
 
+function parseProtagonist(raw: unknown): CharacterProfile | null {
+  if (raw === undefined) {
+    return createDefaultProtagonistProfile();
+  }
+  if (!isRecord(raw) || typeof raw.displayName !== "string") {
+    return null;
+  }
+  if (!isRecord(raw.baseAttributes) || !isRecord(raw.appearance)) {
+    return null;
+  }
+
+  const attrs = raw.baseAttributes;
+  const app = raw.appearance;
+  if (
+    typeof attrs.intellect !== "number" ||
+    typeof attrs.charm !== "number" ||
+    typeof attrs.appearance !== "number" ||
+    typeof attrs.composure !== "number" ||
+    typeof attrs.savvy !== "number" ||
+    !isCleanId(app.hairstyle) ||
+    !isCleanId(app.outfit) ||
+    !isCleanId(app.accessory) ||
+    !isCleanId(app.portrait_frame) ||
+    !Array.isArray(raw.traitIds) ||
+    !Array.isArray(raw.perkIds)
+  ) {
+    return null;
+  }
+
+  const traitIds = raw.traitIds.filter((id): id is string => isCleanId(id));
+  const perkIds = raw.perkIds.filter((id): id is string => isCleanId(id));
+
+  const validated = validateCharacterDraft({
+    displayName: raw.displayName,
+    allocatedAttributes: {
+      intellect: attrs.intellect,
+      charm: attrs.charm,
+      appearance: attrs.appearance,
+      composure: attrs.composure,
+      savvy: attrs.savvy,
+    },
+    traitIds,
+    perkIds,
+    appearance: {
+      hairstyle: app.hairstyle,
+      outfit: app.outfit,
+      accessory: app.accessory,
+      portrait_frame: app.portrait_frame,
+    },
+  });
+
+  return validated.resolvedProfile;
+}
+
 export function buildSaveStorageKey(slotId = DEFAULT_SAVE_SLOT_ID): string {
   if (!isValidSlotId(slotId)) {
     throw new Error(
@@ -298,6 +358,15 @@ export function createSaveDocument(
       parcels: state.parcels.map((parcel) => ({ ...parcel })),
       workedJobKeys: [...state.workedJobKeys],
       nextItemSeq: state.nextItemSeq,
+      protagonist: {
+        ...state.protagonist,
+        baseAttributes: { ...state.protagonist.baseAttributes },
+        effectiveAttributes: { ...state.protagonist.effectiveAttributes },
+        traitIds: [...state.protagonist.traitIds],
+        perkIds: [...state.protagonist.perkIds],
+        appearance: { ...state.protagonist.appearance },
+        modifiers: state.protagonist.modifiers.map((m) => ({ ...m })),
+      },
     },
   };
 }
@@ -368,8 +437,9 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
   const itemInstances = parseItemInstances(raw.simulation.itemInstances);
   const shopStock = parseShopStock(raw.simulation.shopStock);
   const parcels = parseParcels(raw.simulation.parcels);
+  const protagonist = parseProtagonist(raw.simulation.protagonist);
 
-  if (!itemInstances || !shopStock || !parcels) {
+  if (!itemInstances || !shopStock || !parcels || !protagonist) {
     return null;
   }
 
@@ -437,6 +507,7 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       parcels,
       workedJobKeys,
       nextItemSeq,
+      protagonist,
     },
   };
 }

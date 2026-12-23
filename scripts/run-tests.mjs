@@ -8,6 +8,7 @@ const TEST_FILES = [
   "/tests/transitAndHours.test.ts",
   "/tests/itemContinuity.test.ts",
   "/tests/activitiesAndEconomy.test.ts",
+  "/tests/characterCreation.test.ts",
 ];
 
 const server = await createServer({

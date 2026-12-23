@@ -1,4 +1,9 @@
 import type {
+  CharacterAppearance,
+  CharacterExpression,
+  CoreAttributes,
+} from "../characters/contracts";
+import type {
   ContainerOwnerKind,
   ItemCategory,
 } from "../items/contracts";
@@ -87,6 +92,16 @@ export interface ActivitiesProjection {
   readonly nextParcelEtaMinutes: number | null;
 }
 
+export interface ProtagonistSummaryProjection {
+  readonly displayName: string;
+  readonly baseAttributes: CoreAttributes;
+  readonly effectiveAttributes: CoreAttributes;
+  readonly traitIds: readonly string[];
+  readonly perkIds: readonly string[];
+  readonly appearance: CharacterAppearance;
+  readonly expression: CharacterExpression;
+}
+
 export interface HudProjection {
   readonly revision: number;
   readonly simulationStatus: SimulationStatus;
@@ -98,6 +113,7 @@ export interface HudProjection {
   readonly lastNotice: string | null;
   readonly inventory: InventoryProjection;
   readonly activities: ActivitiesProjection;
+  readonly protagonist: ProtagonistSummaryProjection;
 }
 
 export interface PlaceFocusProjection {
