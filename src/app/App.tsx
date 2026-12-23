@@ -1,18 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
 import type { DesktopState } from "../desktop/contracts";
 import { createInitialDesktopState } from "../desktop/desktopReducer";
 import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
+import type { DialogueTopicId } from "../narrative/dialogueSeam";
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
   DEFAULT_PRESENTATION_MODE,
-  PRESENTATION_MODE_LABELS,
   type WorldHostSnapshot,
-  type WorldHostStatus,
   type WorldInteractionEvent,
 } from "../presentation/babylon/createWorldRuntime";
 import { adaptPlaceToPresentation } from "../presentation/babylon/worldAdapter";
+import {
+  VnCharacterSprite,
+  VnSceneBackdrop,
+  getTimeOfDayPhase,
+} from "../presentation/vn/VnSceneArt";
+import {
+  DEFAULT_ACCESSIBILITY_PREFERENCES,
+  SilentOfflineAudioAdapter,
+  selectPerformanceProfileForPreferences,
+  type AccessibilityPreferences,
+  type SupportedTextScale,
+} from "../production/audioAndAccessibility";
 import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
@@ -48,23 +60,47 @@ const INITIAL_SNAPSHOT: WorldHostSnapshot = {
   errorMessage: null,
 };
 
-const STATUS_LABELS: Readonly<Record<WorldHostStatus, string>> = {
-  initializing: "Initializing",
-  ready: "Ready",
-  disposed: "Disposed",
-  error: "Error",
-};
+type GameScreen = "title" | "play";
+type ActiveDrawer =
+  | null
+  | "map"
+  | "bag"
+  | "actions"
+  | "character"
+  | "settings";
+
+const DIALOGUE_TOPICS: readonly {
+  readonly id: DialogueTopicId;
+  readonly label: string;
+}[] = [
+  { id: "greeting", label: "Greet" },
+  { id: "study_notes", label: "Study Notes" },
+  { id: "town_talk", label: "Town Talk" },
+  { id: "exam_prep", label: "Exam Prep" },
+];
+
+const TEXT_SCALE_OPTIONS: readonly SupportedTextScale[] = [1, 1.15, 1.3];
 
 export function App() {
+  const [screen, setScreen] = useState<GameScreen>("title");
   const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
   const [hud, setHud] = useState<HudProjection | null>(null);
+  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [desktopState, setDesktopState] = useState<DesktopState>(() =>
     createInitialDesktopState("on"),
   );
+  const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
+    DEFAULT_ACCESSIBILITY_PREFERENCES,
+  );
+  const [audioMuted, setAudioMuted] = useState(false);
+  const audioRef = useRef<SilentOfflineAudioAdapter | null>(null);
   const simulationRef = useRef<SimulationClient | null>(null);
 
   useEffect(() => {
+    const audio = new SilentOfflineAudioAdapter();
+    audioRef.current = audio;
+
     const client = createSimulationClient();
     simulationRef.current = client;
 
@@ -76,7 +112,9 @@ export function App() {
     return () => {
       unsubscribe();
       client.dispose();
+      audio.dispose();
       simulationRef.current = null;
+      audioRef.current = null;
     };
   }, []);
 
@@ -84,6 +122,18 @@ export function App() {
     () => (hud?.activePlaceId ? WORLD_REGISTRY.getPlace(hud.activePlaceId) : null),
     [hud?.activePlaceId],
   );
+
+  const activeView = useMemo(() => {
+    if (!activePlace) {
+      return null;
+    }
+    const targetId = hud?.activeViewId ?? activePlace.defaultViewId;
+    return (
+      activePlace.views.find((view) => view.viewId === targetId) ??
+      activePlace.views[0] ??
+      null
+    );
+  }, [activePlace, hud?.activeViewId]);
 
   const activeFocus = useMemo(
     () =>
@@ -114,7 +164,7 @@ export function App() {
   }, [hud?.activePlaceId, hud?.clock.totalGameMinutes]);
 
   const presentationViewId =
-    hud?.activeFocusId ?? hud?.activeViewId ?? activePlace?.defaultViewId;
+    hud?.activeFocusId ?? hud?.activeViewId ?? activePlace?.defaultViewId ?? "view_home_bedroom";
 
   const handleWorldInteraction = useCallback(
     (event: WorldInteractionEvent): void => {
@@ -142,6 +192,8 @@ export function App() {
         return;
       }
 
+      audioRef.current?.playSfx("sfx_hotspot_click");
+
       switch (hotspot.target.kind) {
         case "view":
           client.switchView(hotspot.target.viewId);
@@ -161,21 +213,27 @@ export function App() {
     [],
   );
 
-  const statusClassName =
-    snapshot.status === "error"
-      ? "runtime-status runtime-status--error"
-      : "runtime-status";
-
   const handleTogglePause = (): void => {
     if (!hud) {
       return;
     }
-
     simulationRef.current?.setClockPaused(!hud.clock.paused);
   };
 
   const handleSelectSpeed = (speed: ClockSpeedMultiplier): void => {
     simulationRef.current?.setClockSpeed(speed);
+  };
+
+  const handleToggleMute = (): void => {
+    setAudioMuted((prev) => {
+      const next = !prev;
+      audioRef.current?.setMuted(next);
+      return next;
+    });
+  };
+
+  const toggleDrawer = (drawer: ActiveDrawer): void => {
+    setActiveDrawer((prev) => (prev === drawer ? null : drawer));
   };
 
   const places = WORLD_REGISTRY.listPlaces();
@@ -190,342 +248,816 @@ export function App() {
   );
   const firstPlaceContainer = placeContainers[0] ?? null;
 
+  const shellClassName = [
+    "vn-game-root",
+    a11yPrefs.highContrastUi ? "vn-game-root--high-contrast" : "",
+    a11yPrefs.reducedMotion ? "vn-game-root--reduced-motion" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const timePhase = getTimeOfDayPhase(hud?.clock.hour ?? 18);
+  const timeBadgeLabel =
+    timePhase === "morning"
+      ? "AM"
+      : timePhase === "afternoon"
+        ? "DAY"
+        : timePhase === "sunset"
+          ? "DUSK"
+          : "NIGHT";
+
+  const activeDialogue = hud?.narrative.activeDialogue ?? null;
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <p className="app-eyebrow">PROJECT FOUNDATION</p>
-        <h1>Away Message</h1>
-        <p className="app-subtitle">
-          A character-driven small-town life simulation set in 2005.
-        </p>
-      </header>
+    <main
+      className={shellClassName}
+      style={{ fontSize: `${Math.round(a11yPrefs.textScale * 100)}%` }}
+    >
+      {/* Hidden synchronized Babylon.js runtime layer */}
+      <div className="vn-babylon-layer" aria-hidden="true">
+        <BabylonViewport
+          mode={DEFAULT_PRESENTATION_MODE}
+          assets={INITIAL_WORLD_ASSET_HINTS}
+          place={presentationPlace}
+          viewId={presentationViewId}
+          onSnapshotChange={setSnapshot}
+          onInteraction={handleWorldInteraction}
+        />
+      </div>
 
-      <section className="runtime-card" aria-labelledby="runtime-title">
-        <div className="runtime-card__header">
-          <div>
-            <p className="runtime-card__eyebrow">PRESENTATION RUNTIME</p>
-            <h2 id="runtime-title">
-              {activePlace ? activePlace.displayName : "Babylon.js"}
-            </h2>
-          </div>
-          <div className="runtime-meta">
-            <span className="runtime-mode">
-              {PRESENTATION_MODE_LABELS[snapshot.activeMode]}
-            </span>
-            <span className={statusClassName}>
-              {STATUS_LABELS[snapshot.status]}
-            </span>
-          </div>
-        </div>
+      {/* Full-Screen Illustrated 2005 VN Stage */}
+      <VnSceneBackdrop
+        viewId={screen === "title" ? "view_home_bedroom" : presentationViewId}
+        hour={screen === "title" ? 18 : (hud?.clock.hour ?? 8)}
+      />
 
-        {hud && (
-          <div className="clock-bar" aria-label="World simulation clock">
-            <div className="clock-bar__readout">
-              <span className="clock-bar__day">{hud.clock.formattedDay}</span>
-              <span className="clock-bar__time">{hud.clock.formattedTime}</span>
-              <span className="clock-bar__cash">
-                {formatCurrencyCents(hud.cashCents)}
-              </span>
-              <span className="clock-bar__stat">
-                {`Energy ${hud.activities.energy}%`}
-              </span>
-              <span className="clock-bar__stat">
-                {`Study ${hud.activities.studyScore}`}
-              </span>
+      {screen === "title" ? (
+        <section className="vn-title-screen" aria-label="Game Title Screen">
+          <div className="vn-title-card">
+            <span className="vn-title-tag">SENIOR YEAR · AUTUMN 2005</span>
+            <h1 className="vn-title-logo">AWAY MESSAGE</h1>
+            <p className="vn-title-sub">PROLOGUE</p>
+            <div className="vn-title-menu">
+              <button
+                type="button"
+                className="vn-title-btn vn-title-btn--primary"
+                onClick={() => {
+                  setScreen("play");
+                  setActiveDrawer("character");
+                }}
+              >
+                New Game
+              </button>
+              <button
+                type="button"
+                className="vn-title-btn"
+                onClick={() => setScreen("play")}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                className="vn-title-btn"
+                onClick={() => {
+                  setScreen("play");
+                  setActiveDrawer("settings");
+                }}
+              >
+                Settings
+              </button>
             </div>
-            <div className="clock-bar__controls">
-              <button
-                type="button"
-                className={
-                  desktopOpen
-                    ? "clock-button clock-button--active"
-                    : "clock-button"
-                }
-                onClick={() => setDesktopOpen((prev) => !prev)}
-              >
-                {desktopOpen ? "Close Desktop PC" : "Desktop PC"}
-              </button>
-              <button
-                type="button"
-                className="clock-button"
-                onClick={handleTogglePause}
-              >
-                {hud.clock.paused ? "Resume" : "Pause"}
-              </button>
-              {CLOCK_SPEED_OPTIONS.map((speed) => (
+            <p className="vn-title-footnote">
+              {snapshot.errorMessage
+                ? snapshot.errorMessage
+                : "Offline 2D Visual Novel & Small-Town Life Sim"}
+            </p>
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* In-Scene Clickable Hotspots */}
+          {hud && activePlace && !desktopOpen && (
+            <div className="vn-hotspots-layer" aria-label="Scene interactions">
+              {!activeFocus &&
+                activeView?.hotspots.map((hotspot) => {
+                  const leftPct =
+                    (hotspot.bounds.x + hotspot.bounds.width / 2) * 100;
+                  const topPct =
+                    (hotspot.bounds.y + hotspot.bounds.height / 2) * 100;
+                  return (
+                    <button
+                      key={hotspot.hotspotId}
+                      type="button"
+                      className="vn-hotspot-pin"
+                      style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      onClick={() =>
+                        handleWorldInteraction({
+                          kind: "hotspot_primary",
+                          placeId: activePlace.placeId,
+                          viewId: activeView.viewId,
+                          hotspotId: hotspot.hotspotId,
+                          targetId: null,
+                          clientX: 0,
+                          clientY: 0,
+                        })
+                      }
+                    >
+                      <span className="vn-hotspot-pin__dot" />
+                      <span className="vn-hotspot-pin__label">
+                        {hotspot.label}
+                      </span>
+                    </button>
+                  );
+                })}
+
+              {/* Contextual Diegetic Action Pins */}
+              {activeFocus?.focusId === "focus_home_desk" && (
                 <button
-                  key={speed}
                   type="button"
-                  className={
-                    hud.clock.speedMultiplier === speed
-                      ? "clock-button clock-button--active"
-                      : "clock-button"
-                  }
-                  onClick={() => handleSelectSpeed(speed)}
+                  className="vn-hotspot-pin vn-hotspot-pin--accent"
+                  style={{ left: "44%", top: "44%" }}
+                  onClick={() => setDesktopOpen(true)}
                 >
-                  {speed}x
+                  <span className="vn-hotspot-pin__dot" />
+                  <span className="vn-hotspot-pin__label">Power On 2005 PC</span>
                 </button>
-              ))}
+              )}
+
+              {!activeFocus && activeView?.viewId === "view_home_bedroom" && (
+                <button
+                  type="button"
+                  className="vn-hotspot-pin"
+                  style={{ left: "54%", top: "68%" }}
+                  onClick={() => toggleDrawer("actions")}
+                >
+                  <span className="vn-hotspot-pin__dot" />
+                  <span className="vn-hotspot-pin__label">Rest / Study</span>
+                </button>
+              )}
+
+              {!activeFocus &&
+                activePlace.placeId === "place_neighborhood" && (
+                  <button
+                    type="button"
+                    className="vn-hotspot-pin vn-hotspot-pin--accent"
+                    style={{ left: "76%", top: "48%" }}
+                    onClick={() => toggleDrawer("actions")}
+                  >
+                    <span className="vn-hotspot-pin__dot" />
+                    <span className="vn-hotspot-pin__label">
+                      Corner Mart &amp; Shifts
+                    </span>
+                  </button>
+                )}
             </div>
-          </div>
-        )}
+          )}
 
-        {desktopOpen && hud && (
-          <DesktopShellOverlay
-            state={desktopState}
-            formattedTime={hud.clock.formattedTime}
-            currentDay={hud.clock.dayNumber}
-            onStateChange={setDesktopState}
-            onExitDesktop={() => setDesktopOpen(false)}
-          />
-        )}
-
-        {activePlace && hud && (
-          <div className="nav-bar" aria-label="Town and view navigation">
-            <div className="nav-bar__group">
-              <span className="nav-bar__label">Places</span>
-              {places.map((place) => {
-                const access = evaluatePlaceOpeningHours(
-                  place,
-                  hud.clock.totalGameMinutes,
-                );
+          {/* Expressive Anime Character Sprites Standing in Scene */}
+          {hud && !desktopOpen && hud.narrative.presentNpcs.length > 0 && (
+            <div className="vn-characters-layer" aria-label="Characters in scene">
+              {hud.narrative.presentNpcs.map((npc) => {
+                const isTalking = activeDialogue?.npcId === npc.npcId;
                 return (
                   <button
-                    key={place.placeId}
+                    key={npc.npcId}
                     type="button"
                     className={
-                      place.placeId === activePlace.placeId
-                        ? "clock-button clock-button--active"
-                        : "clock-button"
+                      isTalking
+                        ? "vn-character-slot vn-character-slot--active"
+                        : "vn-character-slot"
                     }
                     onClick={() =>
-                      simulationRef.current?.travelToPlace(
-                        place.placeId,
-                        place.defaultViewId,
-                        place.placeId === activePlace.placeId ? 0 : 5,
-                      )
+                      simulationRef.current?.talkToNpc(npc.npcId, "greeting")
                     }
                   >
-                    {access.isOpen
-                      ? place.displayName
-                      : `${place.displayName} (Closed)`}
+                    <span className="vn-character-tag">
+                      {`${npc.displayName} · ${npc.activityLabel}`}
+                    </span>
+                    <VnCharacterSprite
+                      npcId={npc.npcId}
+                      expression={
+                        isTalking ? activeDialogue.expression : npc.expression
+                      }
+                    />
                   </button>
                 );
               })}
             </div>
-            <div className="nav-bar__group">
-              <span className="nav-bar__label">Views</span>
-              {activePlace.views.map((view) => (
+          )}
+
+          {/* Minimalist Floating Top HUD */}
+          {hud && (
+            <header className="vn-hud-top" aria-label="Game status HUD">
+              <div className="vn-hud-pill vn-hud-pill--left">
+                <span className="vn-time-phase">{timeBadgeLabel}</span>
+                <div className="vn-clock-cluster">
+                  <span className="vn-clock-day">{hud.clock.formattedDay}</span>
+                  <strong className="vn-clock-time">
+                    {hud.clock.formattedTime}
+                  </strong>
+                </div>
+                <div className="vn-speed-cluster">
+                  <button
+                    type="button"
+                    className="vn-mini-btn"
+                    onClick={handleTogglePause}
+                    aria-label={hud.clock.paused ? "Resume clock" : "Pause clock"}
+                  >
+                    {hud.clock.paused ? "▶" : "❚❚"}
+                  </button>
+                  {CLOCK_SPEED_OPTIONS.map((speed) => (
+                    <button
+                      key={speed}
+                      type="button"
+                      className={
+                        hud.clock.speedMultiplier === speed
+                          ? "vn-mini-btn vn-mini-btn--active"
+                          : "vn-mini-btn"
+                      }
+                      onClick={() => handleSelectSpeed(speed)}
+                    >
+                      {`${speed}x`}
+                    </button>
+                  ))}
+                </div>
+                {activePlace && (
+                  <span className="vn-location-chip">
+                    {activeFocus
+                      ? `${activePlace.displayName} · ${activeFocus.label}`
+                      : activeView
+                        ? `${activePlace.displayName} · ${activeView.label}`
+                        : activePlace.displayName}
+                  </span>
+                )}
+              </div>
+
+              <div className="vn-hud-pill vn-hud-pill--right">
+                <div className="vn-stats-cluster">
+                  <span className="vn-stat-cash">
+                    {formatCurrencyCents(hud.cashCents)}
+                  </span>
+                  <div
+                    className="vn-energy-meter"
+                    title={`Energy ${hud.activities.energy}%`}
+                  >
+                    <span className="vn-energy-meter__label">EN</span>
+                    <div className="vn-energy-meter__track">
+                      <div
+                        className="vn-energy-meter__fill"
+                        style={{ width: `${hud.activities.energy}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className="vn-stat-chip">
+                    {`Study ${hud.activities.studyScore}`}
+                  </span>
+                  <span className="vn-stat-chip">
+                    {hud.narrative.exam.studentRank !== null
+                      ? `Rank #${hud.narrative.exam.studentRank}`
+                      : `${hud.narrative.exam.nextExamKind === "major" ? "Major" : "Midterm"} ${hud.narrative.exam.daysUntilExam}d`}
+                  </span>
+                </div>
+
+                <nav className="vn-dock" aria-label="Game menus">
+                  <button
+                    type="button"
+                    className={
+                      activeDrawer === "map"
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => toggleDrawer("map")}
+                  >
+                    Map
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      activeDrawer === "actions"
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => toggleDrawer("actions")}
+                  >
+                    Actions
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      activeDrawer === "bag"
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => toggleDrawer("bag")}
+                  >
+                    Bag
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      desktopOpen
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => {
+                      setActiveDrawer(null);
+                      setDesktopOpen((prev) => !prev);
+                    }}
+                  >
+                    PC
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      activeDrawer === "character"
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => toggleDrawer("character")}
+                  >
+                    Profile
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      activeDrawer === "settings"
+                        ? "vn-dock-btn vn-dock-btn--active"
+                        : "vn-dock-btn"
+                    }
+                    onClick={() => toggleDrawer("settings")}
+                  >
+                    Menu
+                  </button>
+                </nav>
+              </div>
+            </header>
+          )}
+
+          {/* Floating Notice Toast */}
+          {hud?.lastNotice && !activeDialogue && !desktopOpen && (
+            <div className="vn-toast" role="status">
+              {hud.lastNotice}
+            </div>
+          )}
+
+          {/* Subtle Bottom-Left View/Focus Navigation Strip */}
+          {hud && activePlace && !activeDialogue && !desktopOpen && (
+            <div className="vn-view-strip" aria-label="Room views">
+              {activeFocus ? (
                 <button
-                  key={view.viewId}
                   type="button"
-                  className={
-                    view.viewId === hud.activeViewId && !activeFocus
-                      ? "clock-button clock-button--active"
-                      : "clock-button"
-                  }
-                  onClick={() => simulationRef.current?.switchView(view.viewId)}
-                >
-                  {view.label}
-                </button>
-              ))}
-              {activeFocus && (
-                <button
-                  type="button"
-                  className="clock-button clock-button--active"
+                  className="vn-view-btn vn-view-btn--active"
                   onClick={() => simulationRef.current?.exitFocus()}
                 >
-                  Exit {activeFocus.label}
+                  {`← Step Back from ${activeFocus.label}`}
                 </button>
+              ) : (
+                activePlace.views.map((view) => (
+                  <button
+                    key={view.viewId}
+                    type="button"
+                    className={
+                      view.viewId === activeView?.viewId
+                        ? "vn-view-btn vn-view-btn--active"
+                        : "vn-view-btn"
+                    }
+                    onClick={() =>
+                      simulationRef.current?.switchView(view.viewId)
+                    }
+                  >
+                    {view.label}
+                  </button>
+                ))
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {busDepartures.length > 0 && (
-          <div className="transit-bar" aria-label="Bus transit departures">
-            <span className="nav-bar__label">Bus Transit</span>
-            <div className="nav-bar__group">
-              {busDepartures.map((quote) => (
-                <button
-                  key={`${quote.lineId}_${quote.toStopId}`}
-                  type="button"
-                  className="clock-button"
-                  onClick={() =>
-                    simulationRef.current?.takeBus(quote.lineId, quote.toStopId)
-                  }
-                >
-                  {`${quote.lineLabel} -> ${quote.toStopLabel} (${quote.departureFormatted}, ${formatCurrencyCents(quote.fareCents)})`}
-                </button>
-              ))}
+          {/* Classic Bottom 2D Visual Novel Dialogue Box */}
+          {activeDialogue && !desktopOpen && (
+            <section
+              className="vn-dialogue-overlay"
+              aria-label="Character dialogue"
+            >
+              <div className="vn-dialogue-box">
+                <div className="vn-dialogue-header">
+                  <div className="vn-dialogue-speaker">
+                    <span className="vn-dialogue-nameplate">
+                      {activeDialogue.speakerName}
+                    </span>
+                    <span className="vn-dialogue-mood">
+                      {activeDialogue.expression}
+                    </span>
+                  </div>
+                  <div className="vn-dialogue-rel">
+                    <span>{`Affinity ${activeDialogue.affinity}`}</span>
+                    <span>·</span>
+                    <span>{`Trust ${activeDialogue.trust}`}</span>
+                  </div>
+                </div>
+
+                <p className="vn-dialogue-text">{activeDialogue.text}</p>
+
+                <div className="vn-dialogue-choices">
+                  {DIALOGUE_TOPICS.map((topic) => (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      className={
+                        activeDialogue.topicId === topic.id
+                          ? "vn-choice-btn vn-choice-btn--active"
+                          : "vn-choice-btn"
+                      }
+                      onClick={() =>
+                        simulationRef.current?.talkToNpc(
+                          activeDialogue.npcId,
+                          topic.id,
+                        )
+                      }
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="vn-choice-btn vn-choice-btn--leave"
+                    onClick={() => simulationRef.current?.closeDialogue()}
+                  >
+                    Goodbye
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Diegetic 2005 CRT Monitor Frame for Desktop PC */}
+          {desktopOpen && hud && (
+            <div className="vn-crt-modal" role="dialog" aria-label="2005 Desktop PC">
+              <div className="vn-crt-bezel">
+                <div className="vn-crt-screen">
+                  <DesktopShellOverlay
+                    state={desktopState}
+                    formattedTime={hud.clock.formattedTime}
+                    currentDay={hud.clock.dayNumber}
+                    onStateChange={setDesktopState}
+                    onExitDesktop={() => setDesktopOpen(false)}
+                  />
+                </div>
+                <div className="vn-crt-chin">
+                  <span className="vn-crt-brand">HOMETOWN CRT · 2005</span>
+                  <div className="vn-crt-controls">
+                    <span className="vn-crt-led" />
+                    <button
+                      type="button"
+                      className="vn-crt-power"
+                      onClick={() => setDesktopOpen(false)}
+                    >
+                      Power Off
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {hud && activePlace && (
-          <div className="activity-bar" aria-label="Activities, shops, and work">
-            {hud.activities.activities.length > 0 && (
-              <div className="inventory-group">
-                <span className="nav-bar__label">Activities</span>
-                <div className="nav-bar__group">
-                  {hud.activities.activities.map((activity) => (
-                    <button
-                      key={activity.activityId}
-                      type="button"
-                      className="clock-button"
-                      onClick={() =>
-                        simulationRef.current?.performActivity(
-                          activity.activityId,
-                        )
-                      }
-                    >
-                      {`${activity.displayName} (${activity.durationMinutes}m)`}
-                    </button>
-                  ))}
-                  {activePlace.placeId === "place_home" && (
-                    <button
-                      type="button"
-                      className="clock-button"
-                      onClick={() =>
-                        simulationRef.current?.orderParcel(
-                          "item_def_spiral_notebook",
-                        )
-                      }
-                    >
-                      Order Notebook Parcel ($5.50)
-                    </button>
-                  )}
-                </div>
+          {/* Slide-Over Modals for Map, Actions, Bag, Profile, Settings */}
+          {activeDrawer === "character" && hud && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Character Creator">
+              <div className="vn-modal-card vn-modal-card--wide">
+                <CharacterCreatorPanel
+                  initialDraft={{
+                    displayName: hud.protagonist.displayName,
+                    allocatedAttributes: hud.protagonist.baseAttributes,
+                    traitIds: hud.protagonist.traitIds,
+                    perkIds: hud.protagonist.perkIds,
+                    appearance: hud.protagonist.appearance,
+                  }}
+                  onApplyDraft={(draft) => {
+                    simulationRef.current?.applyCharacterDraft(draft);
+                    setActiveDrawer(null);
+                  }}
+                  onClose={() => setActiveDrawer(null)}
+                />
               </div>
-            )}
+            </div>
+          )}
 
-            {hud.activities.shops.map((shop) => (
-              <div key={shop.shopId} className="inventory-group">
-                <span className="nav-bar__label">
-                  {shop.isOpen ? shop.displayName : `${shop.displayName} (Closed)`}
-                </span>
-                <div className="nav-bar__group">
-                  {shop.items.map((item) => (
-                    <button
-                      key={item.definitionId}
-                      type="button"
-                      className="clock-button"
-                      disabled={!shop.isOpen || item.remainingStock <= 0}
-                      onClick={() =>
-                        simulationRef.current?.buyShopItem(
-                          shop.shopId,
-                          item.definitionId,
-                        )
-                      }
-                    >
-                      {`Buy ${item.displayName} (${formatCurrencyCents(item.priceCents)}, x${item.remainingStock})`}
-                    </button>
-                  ))}
+          {activeDrawer === "map" && hud && activePlace && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Town Map and Bus Transit">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>Hometown Map &amp; Route 1 Bus</h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
                 </div>
-              </div>
-            ))}
-
-            {hud.activities.jobs.length > 0 && (
-              <div className="inventory-group">
-                <span className="nav-bar__label">Part-Time Job</span>
-                <div className="nav-bar__group">
-                  {hud.activities.jobs.map((job) => (
-                    <button
-                      key={job.jobId}
-                      type="button"
-                      className="clock-button"
-                      disabled={!job.canWorkNow}
-                      title={job.availabilityNote ?? undefined}
-                      onClick={() => simulationRef.current?.workShift(job.jobId)}
-                    >
-                      {job.canWorkNow
-                        ? `${job.displayName} (${formatCurrencyCents(job.payCents)}, ${job.durationMinutes}m)`
-                        : `${job.displayName} (${job.availabilityNote})`}
-                    </button>
-                  ))}
+                <div className="vn-modal-section">
+                  <h3>Walkable Places</h3>
+                  <div className="vn-btn-grid">
+                    {places.map((place) => {
+                      const access = evaluatePlaceOpeningHours(
+                        place,
+                        hud.clock.totalGameMinutes,
+                      );
+                      const isHere = place.placeId === activePlace.placeId;
+                      return (
+                        <button
+                          key={place.placeId}
+                          type="button"
+                          className={
+                            isHere
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() => {
+                            simulationRef.current?.travelToPlace(
+                              place.placeId,
+                              place.defaultViewId,
+                              isHere ? 0 : 5,
+                            );
+                            setActiveDrawer(null);
+                          }}
+                        >
+                          <strong>{place.displayName}</strong>
+                          <span>
+                            {isHere
+                              ? "You are here"
+                              : access.isOpen
+                                ? place.summary
+                                : "Currently Closed"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+                {busDepartures.length > 0 && (
+                  <div className="vn-modal-section">
+                    <h3>Next Bus Departures</h3>
+                    <div className="vn-btn-grid">
+                      {busDepartures.map((quote) => (
+                        <button
+                          key={`${quote.lineId}_${quote.toStopId}`}
+                          type="button"
+                          className="vn-action-btn"
+                          onClick={() => {
+                            simulationRef.current?.takeBus(
+                              quote.lineId,
+                              quote.toStopId,
+                            );
+                            setActiveDrawer(null);
+                          }}
+                        >
+                          <strong>{`${quote.lineLabel} → ${quote.toStopLabel}`}</strong>
+                          <span>
+                            {`${quote.departureFormatted} · ${formatCurrencyCents(quote.fareCents)}`}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
+          )}
 
-            {hud.activities.inTransitParcelCount > 0 && (
-              <span className="inventory-empty">
-                {`Parcels in transit: ${hud.activities.inTransitParcelCount} (ETA ${hud.activities.nextParcelEtaMinutes ?? 0}m)`}
-              </span>
-            )}
-          </div>
-        )}
+          {activeDrawer === "actions" && hud && activePlace && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Local Actions">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>{`${activePlace.displayName} — Activities`}</h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
+                </div>
 
-        {hud && activePlace && (
-          <div className="inventory-bar" aria-label="Items and containers">
-            {hud.inventory.accessibleContainers.map((container) => (
-              <div key={container.containerId} className="inventory-group">
-                <span className="nav-bar__label">
-                  {`${container.displayName} (${container.items.length}/${container.maxItems})`}
-                </span>
-                <div className="nav-bar__group">
-                  {container.items.length === 0 ? (
-                    <span className="inventory-empty">Empty</span>
-                  ) : (
-                    container.items.map((item) => (
-                      <span key={item.instanceId} className="inventory-chip">
-                        <span>{item.displayName}</span>
-                        {container.ownerKind === "player_carried" ? (
-                          <>
-                            {item.consumable && (
-                              <button
-                                type="button"
-                                className="inventory-action"
-                                onClick={() =>
-                                  simulationRef.current?.disposeItem(
-                                    item.instanceId,
-                                    "consumed",
-                                  )
-                                }
-                              >
-                                Eat
-                              </button>
-                            )}
-                            {firstPlaceContainer && (
-                              <button
-                                type="button"
-                                className="inventory-action"
-                                onClick={() =>
-                                  simulationRef.current?.moveItem(
-                                    item.instanceId,
-                                    {
-                                      kind: "container",
-                                      containerId:
-                                        firstPlaceContainer.containerId,
-                                    },
-                                  )
-                                }
-                              >
-                                Store
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="inventory-action"
-                              onClick={() =>
-                                simulationRef.current?.moveItem(
-                                  item.instanceId,
-                                  {
-                                    kind: "place",
-                                    placeId: activePlace.placeId,
-                                    viewId:
-                                      hud.activeViewId ??
-                                      activePlace.defaultViewId,
-                                  },
-                                )
-                              }
-                            >
-                              Drop
-                            </button>
-                          </>
-                        ) : (
+                {hud.activities.activities.length > 0 && (
+                  <div className="vn-modal-section">
+                    <h3>Things To Do</h3>
+                    <div className="vn-btn-grid">
+                      {hud.activities.activities.map((activity) => (
+                        <button
+                          key={activity.activityId}
+                          type="button"
+                          className="vn-action-btn"
+                          onClick={() => {
+                            simulationRef.current?.performActivity(
+                              activity.activityId,
+                            );
+                            setActiveDrawer(null);
+                          }}
+                        >
+                          <strong>{activity.displayName}</strong>
+                          <span>{`${activity.durationMinutes} min`}</span>
+                        </button>
+                      ))}
+                      {activePlace.placeId === "place_home" && (
+                        <button
+                          type="button"
+                          className="vn-action-btn"
+                          onClick={() => {
+                            simulationRef.current?.orderParcel(
+                              "item_def_spiral_notebook",
+                            );
+                            setActiveDrawer(null);
+                          }}
+                        >
+                          <strong>Order Spiral Notebook</strong>
+                          <span>$5.50 · Mail Parcel</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {hud.activities.shops.map((shop) => (
+                  <div key={shop.shopId} className="vn-modal-section">
+                    <h3>
+                      {shop.isOpen
+                        ? shop.displayName
+                        : `${shop.displayName} (Closed)`}
+                    </h3>
+                    <div className="vn-btn-grid">
+                      {shop.items.map((item) => (
+                        <button
+                          key={item.definitionId}
+                          type="button"
+                          className="vn-action-btn"
+                          disabled={!shop.isOpen || item.remainingStock <= 0}
+                          onClick={() =>
+                            simulationRef.current?.buyShopItem(
+                              shop.shopId,
+                              item.definitionId,
+                            )
+                          }
+                        >
+                          <strong>{item.displayName}</strong>
+                          <span>
+                            {`${formatCurrencyCents(item.priceCents)} · Stock ${item.remainingStock}`}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {hud.activities.jobs.length > 0 && (
+                  <div className="vn-modal-section">
+                    <h3>Part-Time Shifts</h3>
+                    <div className="vn-btn-grid">
+                      {hud.activities.jobs.map((job) => (
+                        <button
+                          key={job.jobId}
+                          type="button"
+                          className="vn-action-btn"
+                          disabled={!job.canWorkNow}
+                          onClick={() => {
+                            simulationRef.current?.workShift(job.jobId);
+                            setActiveDrawer(null);
+                          }}
+                        >
+                          <strong>{job.displayName}</strong>
+                          <span>
+                            {job.canWorkNow
+                              ? `${formatCurrencyCents(job.payCents)} · ${job.durationMinutes}m`
+                              : (job.availabilityNote ?? "Unavailable")}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeDrawer === "bag" && hud && activePlace && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Backpack and Storage">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>Backpack &amp; Room Storage</h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {hud.activities.inTransitParcelCount > 0 && (
+                  <p className="vn-modal-note">
+                    {`Parcels in transit: ${hud.activities.inTransitParcelCount} (ETA ${hud.activities.nextParcelEtaMinutes ?? 0}m)`}
+                  </p>
+                )}
+
+                {hud.inventory.accessibleContainers.map((container) => (
+                  <div key={container.containerId} className="vn-modal-section">
+                    <h3>{`${container.displayName} (${container.items.length}/${container.maxItems})`}</h3>
+                    {container.items.length === 0 ? (
+                      <p className="vn-modal-note">Empty</p>
+                    ) : (
+                      <div className="vn-item-list">
+                        {container.items.map((item) => (
+                          <div key={item.instanceId} className="vn-item-row">
+                            <span>{item.displayName}</span>
+                            <div className="vn-item-actions">
+                              {container.ownerKind === "player_carried" ? (
+                                <>
+                                  {item.consumable && (
+                                    <button
+                                      type="button"
+                                      className="vn-mini-btn"
+                                      onClick={() =>
+                                        simulationRef.current?.disposeItem(
+                                          item.instanceId,
+                                          "consumed",
+                                        )
+                                      }
+                                    >
+                                      Use
+                                    </button>
+                                  )}
+                                  {firstPlaceContainer && (
+                                    <button
+                                      type="button"
+                                      className="vn-mini-btn"
+                                      onClick={() =>
+                                        simulationRef.current?.moveItem(
+                                          item.instanceId,
+                                          {
+                                            kind: "container",
+                                            containerId:
+                                              firstPlaceContainer.containerId,
+                                          },
+                                        )
+                                      }
+                                    >
+                                      Store
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="vn-mini-btn"
+                                    onClick={() =>
+                                      simulationRef.current?.moveItem(
+                                        item.instanceId,
+                                        {
+                                          kind: "place",
+                                          placeId: activePlace.placeId,
+                                          viewId:
+                                            hud.activeViewId ??
+                                            activePlace.defaultViewId,
+                                        },
+                                      )
+                                    }
+                                  >
+                                    Drop
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="vn-mini-btn"
+                                  onClick={() =>
+                                    simulationRef.current?.moveItem(
+                                      item.instanceId,
+                                      {
+                                        kind: "container",
+                                        containerId:
+                                          PLAYER_BACKPACK_CONTAINER_ID,
+                                      },
+                                    )
+                                  }
+                                >
+                                  Take
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {hud.inventory.placeItems.length > 0 && (
+                  <div className="vn-modal-section">
+                    <h3>On Ground / Desk</h3>
+                    <div className="vn-item-list">
+                      {hud.inventory.placeItems.map((item) => (
+                        <div key={item.instanceId} className="vn-item-row">
+                          <span>{item.displayName}</span>
                           <button
                             type="button"
-                            className="inventory-action"
+                            className="vn-mini-btn"
                             onClick={() =>
                               simulationRef.current?.moveItem(item.instanceId, {
                                 kind: "container",
@@ -535,67 +1067,138 @@ export function App() {
                           >
                             Take
                           </button>
-                        )}
-                      </span>
-                    ))
-                  )}
-                </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            ))}
+            </div>
+          )}
 
-            {hud.inventory.placeItems.length > 0 && (
-              <div className="inventory-group">
-                <span className="nav-bar__label">Here</span>
-                <div className="nav-bar__group">
-                  {hud.inventory.placeItems.map((item) => (
-                    <span key={item.instanceId} className="inventory-chip">
-                      <span>{item.displayName}</span>
+          {activeDrawer === "settings" && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Game Settings">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>Settings &amp; Accessibility</h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <p className="vn-modal-note">
+                  {`Active Performance Profile: ${selectPerformanceProfileForPreferences(a11yPrefs)}`}
+                </p>
+                <div className="vn-modal-section">
+                  <h3>Display &amp; Audio</h3>
+                  <div className="vn-btn-grid">
+                    <button
+                      type="button"
+                      className={
+                        a11yPrefs.highContrastUi
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={() =>
+                        setA11yPrefs((prev) => ({
+                          ...prev,
+                          highContrastUi: !prev.highContrastUi,
+                        }))
+                      }
+                    >
+                      <strong>High Contrast UI</strong>
+                      <span>{a11yPrefs.highContrastUi ? "Enabled" : "Off"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        a11yPrefs.reducedMotion
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={() =>
+                        setA11yPrefs((prev) => ({
+                          ...prev,
+                          reducedMotion: !prev.reducedMotion,
+                        }))
+                      }
+                    >
+                      <strong>Reduced Motion</strong>
+                      <span>{a11yPrefs.reducedMotion ? "Enabled" : "Off"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        a11yPrefs.lowEndMode
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={() =>
+                        setA11yPrefs((prev) => ({
+                          ...prev,
+                          lowEndMode: !prev.lowEndMode,
+                        }))
+                      }
+                    >
+                      <strong>Low-End Mobile Mode</strong>
+                      <span>{a11yPrefs.lowEndMode ? "Enabled" : "Off"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        audioMuted
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={handleToggleMute}
+                    >
+                      <strong>Audio</strong>
+                      <span>{audioMuted ? "Muted" : "Active"}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="vn-modal-section">
+                  <h3>Text Scale</h3>
+                  <div className="vn-speed-cluster">
+                    {TEXT_SCALE_OPTIONS.map((scale) => (
                       <button
+                        key={scale}
                         type="button"
-                        className="inventory-action"
+                        className={
+                          a11yPrefs.textScale === scale
+                            ? "vn-dock-btn vn-dock-btn--active"
+                            : "vn-dock-btn"
+                        }
                         onClick={() =>
-                          simulationRef.current?.moveItem(item.instanceId, {
-                            kind: "container",
-                            containerId: PLAYER_BACKPACK_CONTAINER_ID,
-                          })
+                          setA11yPrefs((prev) => ({ ...prev, textScale: scale }))
                         }
                       >
-                        Take
+                        {`${Math.round(scale * 100)}%`}
                       </button>
-                    </span>
-                  ))}
+                    ))}
+                  </div>
+                </div>
+                <div className="vn-modal-section">
+                  <button
+                    type="button"
+                    className="vn-title-btn"
+                    onClick={() => {
+                      setActiveDrawer(null);
+                      setDesktopOpen(false);
+                      setScreen("title");
+                    }}
+                  >
+                    Return to Title Screen
+                  </button>
                 </div>
               </div>
-            )}
-          </div>
-        )}
-
-        <BabylonViewport
-          mode={DEFAULT_PRESENTATION_MODE}
-          assets={INITIAL_WORLD_ASSET_HINTS}
-          place={presentationPlace}
-          viewId={presentationViewId}
-          onSnapshotChange={setSnapshot}
-          onInteraction={handleWorldInteraction}
-        />
-
-        <p className="runtime-card__caption">
-          {snapshot.errorMessage
-            ? snapshot.errorMessage
-            : hud?.lastNotice
-              ? hud.lastNotice
-              : activeFocus
-                ? `Focused on ${activeFocus.label}.`
-                : activePlace
-                  ? `${activePlace.summary} Click highlighted hotspots or use the navigation bar to move between views and places.`
-                  : "Empty scene by design."}
-        </p>
-      </section>
-
-      <footer className="app-footer">
-        <span>away-message-0</span>
-        <span>React · TypeScript · Babylon.js</span>
-      </footer>
+            </div>
+          )}
+        </>
+      )}
     </main>
   );
 }
