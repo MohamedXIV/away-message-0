@@ -8,9 +8,11 @@ import type { CanonicalSimulationState } from "../engine/SimulationEngine";
 export const SAVE_NAMESPACE = "away-message-0" as const;
 export const CURRENT_SAVE_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_SAVE_SLOT_ID = "slot_1";
+export const DEFAULT_STARTING_CASH_CENTS = 2000;
 
 export interface SaveSimulationSnapshotV1 {
   readonly clock: WorldClockState;
+  readonly cashCents: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
 }
@@ -45,7 +47,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isValidSlotId(slotId: string): boolean {
-  return slotId.length > 0 && !slotId.includes(":") && /^[a-zA-Z0-9_-]+$/.test(slotId);
+  return (
+    slotId.length > 0 &&
+    !slotId.includes(":") &&
+    /^[a-zA-Z0-9_-]+$/.test(slotId)
+  );
 }
 
 function isValidClockSpeed(value: unknown): value is ClockSpeedMultiplier {
@@ -88,6 +94,7 @@ export function createSaveDocument(
         paused: state.clock.paused,
         speedMultiplier: state.clock.speedMultiplier,
       },
+      cashCents: state.cashCents,
       activePlaceId: state.activePlaceId,
       activeViewId: state.activeViewId,
     },
@@ -133,6 +140,20 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
     return null;
   }
 
+  const rawCash = raw.simulation.cashCents;
+  const cashCents =
+    rawCash === undefined
+      ? DEFAULT_STARTING_CASH_CENTS
+      : typeof rawCash === "number" &&
+          Number.isFinite(rawCash) &&
+          rawCash >= 0
+        ? Math.floor(rawCash)
+        : null;
+
+  if (cashCents === null) {
+    return null;
+  }
+
   const activePlaceId = raw.simulation.activePlaceId;
   const activeViewId = raw.simulation.activeViewId;
 
@@ -155,6 +176,7 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
         paused: clock.paused,
         speedMultiplier: clock.speedMultiplier,
       },
+      cashCents,
       activePlaceId,
       activeViewId,
     },

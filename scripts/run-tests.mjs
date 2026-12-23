@@ -5,6 +5,7 @@ const TEST_FILES = [
   "/tests/simulationEngine.test.ts",
   "/tests/saveContracts.test.ts",
   "/tests/worldCatalog.test.ts",
+  "/tests/transitAndHours.test.ts",
 ];
 
 const server = await createServer({

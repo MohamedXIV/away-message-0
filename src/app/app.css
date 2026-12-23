@@ -130,7 +130,8 @@ select {
 }
 
 .clock-bar,
-.nav-bar {
+.nav-bar,
+.transit-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -143,6 +144,11 @@ select {
 
 .nav-bar {
   background: #15171e;
+}
+
+.transit-bar {
+  justify-content: flex-start;
+  background: #141820;
 }
 
 .nav-bar__group {
@@ -177,6 +183,13 @@ select {
   color: #c69b78;
   font-size: 0.92rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-bar__cash {
+  color: #a9d8bd;
+  font-size: 0.84rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -249,7 +262,8 @@ select {
   }
 
   .clock-bar,
-  .nav-bar {
+  .nav-bar,
+  .transit-bar {
     flex-direction: column;
     align-items: flex-start;
     padding: 12px 18px;
