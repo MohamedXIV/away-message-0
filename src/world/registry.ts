@@ -162,17 +162,20 @@ export function validateWorldCatalog(catalog: WorldCatalog): readonly string[] {
         }
 
         if (hotspot.target.kind === "place") {
-          const targetPlace = placeMap.get(hotspot.target.placeId);
+          const targetPlaceId = hotspot.target.placeId;
+          const targetViewId = hotspot.target.viewId;
+          const targetPlace = placeMap.get(targetPlaceId);
+
           if (!targetPlace) {
             errors.push(
-              `Hotspot "${hotspot.hotspotId}" references missing placeId "${hotspot.target.placeId}".`,
+              `Hotspot "${hotspot.hotspotId}" references missing placeId "${targetPlaceId}".`,
             );
           } else if (
-            hotspot.target.viewId !== undefined &&
-            !targetPlace.views.some((v) => v.viewId === hotspot.target.viewId)
+            targetViewId !== undefined &&
+            !targetPlace.views.some((v) => v.viewId === targetViewId)
           ) {
             errors.push(
-              `Hotspot "${hotspot.hotspotId}" references missing target viewId "${hotspot.target.viewId}" in place "${hotspot.target.placeId}".`,
+              `Hotspot "${hotspot.hotspotId}" references missing target viewId "${targetViewId}" in place "${targetPlaceId}".`,
             );
           }
         }
