@@ -1,9 +1,14 @@
+import type { EmailClientState, MessengerState } from "./comms";
+
 export type DesktopPowerState = "off" | "on";
 
 export type DesktopAppId =
   | "app_file_explorer"
   | "app_notepad"
-  | "app_system_info";
+  | "app_system_info"
+  | "app_browser"
+  | "app_messenger"
+  | "app_email";
 
 export type DesktopFileKind = "folder" | "text_file";
 
@@ -43,6 +48,12 @@ export interface DesktopHardwareSpec {
   readonly diskQuotaBytes: number;
 }
 
+export interface DesktopBrowserState {
+  readonly currentUrl: string;
+  readonly history: readonly string[];
+  readonly historyIndex: number;
+}
+
 export interface DesktopState {
   readonly power: DesktopPowerState;
   readonly hardware: DesktopHardwareSpec;
@@ -54,5 +65,8 @@ export interface DesktopState {
   readonly selectedFileId: string | null;
   readonly nextWindowSeq: number;
   readonly nextFileSeq: number;
+  readonly browser: DesktopBrowserState;
+  readonly messenger: MessengerState;
+  readonly email: EmailClientState;
   readonly statusMessage: string | null;
 }
