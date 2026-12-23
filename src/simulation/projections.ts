@@ -1,0 +1,32 @@
+import type {
+  ClockSpeedMultiplier,
+  Weekday,
+} from "./clock/worldClock";
+
+export type SimulationStatus = "starting" | "running" | "stopped" | "error";
+
+export interface ClockProjection {
+  readonly dayNumber: number;
+  readonly weekday: Weekday;
+  readonly hour: number;
+  readonly minute: number;
+  readonly minuteOfDay: number;
+  readonly formattedTime: string;
+  readonly formattedDay: string;
+  readonly paused: boolean;
+  readonly speedMultiplier: ClockSpeedMultiplier;
+}
+
+export interface HudProjection {
+  readonly revision: number;
+  readonly simulationStatus: SimulationStatus;
+  readonly clock: ClockProjection;
+  readonly activePlaceId: string | null;
+  readonly activeViewId: string | null;
+}
+
+export interface PlaceFocusProjection {
+  readonly revision: number;
+  readonly activePlaceId: string | null;
+  readonly activeViewId: string | null;
+}

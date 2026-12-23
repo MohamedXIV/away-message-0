@@ -1,0 +1,193 @@
+import {
+  createInitialClockState,
+  getClockParts,
+  type ClockSpeedMultiplier,
+} from "../clock/worldClock";
+import type { HudProjection } from "../projections";
+import type {
+  SimulationCommand,
+  SimulationEvent,
+  WorkerRequestMessage,
+  WorkerResponseMessage,
+} from "../protocol";
+
+export type HudProjectionListener = (projection: HudProjection) => void;
+export type SimulationEventListener = (event: SimulationEvent) => void;
+
+export interface SimulationClient {
+  getHudProjection: () => HudProjection;
+  subscribeHud: (listener: HudProjectionListener) => () => void;
+  subscribeEvents: (listener: SimulationEventListener) => () => void;
+  start: () => void;
+  setClockPaused: (paused: boolean) => void;
+  setClockSpeed: (speedMultiplier: ClockSpeedMultiplier) => void;
+  advanceClockMinutes: (minutes: number) => void;
+  dispose: () => void;
+}
+
+function createInitialHudProjection(): HudProjection {
+  const initialClock = createInitialClockState();
+  const parts = getClockParts(initialClock.totalGameMinutes);
+
+  return {
+    revision: 0,
+    simulationStatus: "starting",
+    clock: {
+      dayNumber: parts.dayNumber,
+      weekday: parts.weekday,
+      hour: parts.hour,
+      minute: parts.minute,
+      minuteOfDay: parts.minuteOfDay,
+      formattedTime: parts.formattedTime,
+      formattedDay: parts.formattedDay,
+      paused: initialClock.paused,
+      speedMultiplier: initialClock.speedMultiplier,
+    },
+    activePlaceId: null,
+    activeViewId: null,
+  };
+}
+
+export function createSimulationClient(): SimulationClient {
+  const hudListeners = new Set<HudProjectionListener>();
+  const eventListeners = new Set<SimulationEventListener>();
+
+  let latestHud = createInitialHudProjection();
+  let requestCounter = 0;
+  let disposed = false;
+  let worker: Worker | null = null;
+
+  const notifyHud = (projection: HudProjection): void => {
+    latestHud = projection;
+
+    for (const listener of hudListeners) {
+      listener(latestHud);
+    }
+  };
+
+  const notifyEvent = (event: SimulationEvent): void => {
+    if (event.type === "hud_projection_updated") {
+      notifyHud(event.projection);
+    }
+
+    for (const listener of eventListeners) {
+      listener(event);
+    }
+  };
+
+  const handleWorkerMessage = (
+    event: MessageEvent<WorkerResponseMessage>,
+  ): void => {
+    if (disposed) {
+      return;
+    }
+
+    const message = event.data;
+
+    if (message.kind === "event") {
+      notifyEvent(message.event);
+      return;
+    }
+
+    if (
+      message.kind === "query_result" &&
+      message.queryType === "get_hud_projection"
+    ) {
+      notifyHud(message.payload as HudProjection);
+    }
+  };
+
+  const handleWorkerError = (): void => {
+    if (disposed) {
+      return;
+    }
+
+    notifyHud({
+      ...latestHud,
+      simulationStatus: "error",
+    });
+  };
+
+  const sendCommand = (command: SimulationCommand): void => {
+    if (disposed || !worker) {
+      return;
+    }
+
+    requestCounter += 1;
+    const message: WorkerRequestMessage = {
+      kind: "command",
+      requestId: `cmd_${requestCounter}`,
+      command,
+    };
+    worker.postMessage(message);
+  };
+
+  try {
+    worker = new Worker(new URL("./simulationWorker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.addEventListener("message", handleWorkerMessage);
+    worker.addEventListener("error", handleWorkerError);
+  } catch {
+    latestHud = {
+      ...latestHud,
+      simulationStatus: "error",
+    };
+  }
+
+  return {
+    getHudProjection: () => latestHud,
+    subscribeHud: (listener) => {
+      if (disposed) {
+        return () => {};
+      }
+
+      hudListeners.add(listener);
+      listener(latestHud);
+
+      return () => {
+        hudListeners.delete(listener);
+      };
+    },
+    subscribeEvents: (listener) => {
+      if (disposed) {
+        return () => {};
+      }
+
+      eventListeners.add(listener);
+
+      return () => {
+        eventListeners.delete(listener);
+      };
+    },
+    start: () => {
+      sendCommand({ type: "start_simulation" });
+    },
+    setClockPaused: (paused) => {
+      sendCommand({ type: "set_clock_paused", paused });
+    },
+    setClockSpeed: (speedMultiplier) => {
+      sendCommand({ type: "set_clock_speed", speedMultiplier });
+    },
+    advanceClockMinutes: (minutes) => {
+      sendCommand({ type: "advance_clock_minutes", minutes });
+    },
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+
+      if (worker) {
+        sendCommand({ type: "stop_simulation" });
+        worker.removeEventListener("message", handleWorkerMessage);
+        worker.removeEventListener("error", handleWorkerError);
+        worker.terminate();
+        worker = null;
+      }
+
+      disposed = true;
+      hudListeners.clear();
+      eventListeners.clear();
+    },
+  };
+}
