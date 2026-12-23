@@ -15,6 +15,12 @@ import {
   createInitialItemInstances,
 } from "../../items/initialItemCatalog";
 import { buildInventoryProjection } from "../../items/inventory";
+import type { DialogueTopicId } from "../../narrative/dialogueSeam";
+import { getUpcomingExamInfo } from "../../narrative/examCycle";
+import {
+  INITIAL_NPC_CATALOG,
+  listNpcsAtPlace,
+} from "../../narrative/npcSchedules";
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import { WorldRegistry } from "../../world/registry";
 import {
@@ -61,6 +67,8 @@ export interface SimulationClient {
   workShift: (jobId: string) => void;
   performActivity: (activityId: string) => void;
   applyCharacterDraft: (draft: CharacterDraft) => void;
+  talkToNpc: (npcId: string, topicId: DialogueTopicId) => void;
+  closeDialogue: () => void;
   dispose: () => void;
 }
 
@@ -71,6 +79,7 @@ function createInitialHudProjection(): HudProjection {
   const defaultPlace = registry.getPlace(registry.getTown().defaultPlaceId);
   const activePlaceId = defaultPlace?.placeId ?? null;
   const protagonist = createDefaultProtagonistProfile();
+  const examInfo = getUpcomingExamInfo(parts.dayNumber);
 
   return {
     revision: 0,
@@ -116,6 +125,28 @@ function createInitialHudProjection(): HudProjection {
       perkIds: protagonist.perkIds,
       appearance: protagonist.appearance,
       expression: protagonist.expression,
+    },
+    narrative: {
+      presentNpcs: listNpcsAtPlace(
+        INITIAL_NPC_CATALOG,
+        activePlaceId,
+        initialClock.totalGameMinutes,
+      ).map((npc) => ({
+        npcId: npc.npcId,
+        displayName: npc.displayName,
+        roleLabel: npc.roleLabel,
+        activityLabel: npc.activityLabel,
+        expression: npc.expression,
+        affinity: 10,
+        trust: 10,
+      })),
+      activeDialogue: null,
+      exam: {
+        studentRank: null,
+        nextExamKind: examInfo.nextExamKind,
+        nextExamDayNumber: examInfo.examDayNumber,
+        daysUntilExam: examInfo.daysUntilExam,
+      },
     },
   };
 }
@@ -312,6 +343,16 @@ export function createSimulationClient(): SimulationClient {
         type: "apply_character_draft",
         draft,
       });
+    },
+    talkToNpc: (npcId, topicId) => {
+      sendCommand({
+        type: "talk_to_npc",
+        npcId,
+        topicId,
+      });
+    },
+    closeDialogue: () => {
+      sendCommand({ type: "close_dialogue" });
     },
     dispose: () => {
       if (disposed) {

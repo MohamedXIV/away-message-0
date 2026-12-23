@@ -7,6 +7,8 @@ import type {
   ContainerOwnerKind,
   ItemCategory,
 } from "../items/contracts";
+import type { ActiveDialogueTurn } from "../narrative/dialogueSeam";
+import type { ExamKind } from "../narrative/examCycle";
 import type {
   ClockSpeedMultiplier,
   Weekday,
@@ -102,6 +104,29 @@ export interface ProtagonistSummaryProjection {
   readonly expression: CharacterExpression;
 }
 
+export interface ProjectedNpcPresence {
+  readonly npcId: string;
+  readonly displayName: string;
+  readonly roleLabel: string;
+  readonly activityLabel: string;
+  readonly expression: CharacterExpression;
+  readonly affinity: number;
+  readonly trust: number;
+}
+
+export interface ExamStatusProjection {
+  readonly studentRank: number | null;
+  readonly nextExamKind: ExamKind;
+  readonly nextExamDayNumber: number;
+  readonly daysUntilExam: number;
+}
+
+export interface NarrativeProjection {
+  readonly presentNpcs: readonly ProjectedNpcPresence[];
+  readonly activeDialogue: ActiveDialogueTurn | null;
+  readonly exam: ExamStatusProjection;
+}
+
 export interface HudProjection {
   readonly revision: number;
   readonly simulationStatus: SimulationStatus;
@@ -114,6 +139,7 @@ export interface HudProjection {
   readonly inventory: InventoryProjection;
   readonly activities: ActivitiesProjection;
   readonly protagonist: ProtagonistSummaryProjection;
+  readonly narrative: NarrativeProjection;
 }
 
 export interface PlaceFocusProjection {

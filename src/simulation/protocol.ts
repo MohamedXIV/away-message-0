@@ -3,6 +3,7 @@ import type {
   ItemLocation,
   TerminalDisposition,
 } from "../items/contracts";
+import type { DialogueTopicId } from "../narrative/dialogueSeam";
 import type { ClockSpeedMultiplier, Weekday } from "./clock/worldClock";
 import type { HudProjection, PlaceFocusProjection } from "./projections";
 
@@ -59,7 +60,13 @@ export type SimulationCommand =
   | {
       readonly type: "apply_character_draft";
       readonly draft: CharacterDraft;
-    };
+    }
+  | {
+      readonly type: "talk_to_npc";
+      readonly npcId: string;
+      readonly topicId: DialogueTopicId;
+    }
+  | { readonly type: "close_dialogue" };
 
 export type SimulationQuery =
   | { readonly type: "get_hud_projection" }
