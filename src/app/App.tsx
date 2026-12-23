@@ -1,8 +1,37 @@
+import { useState } from "react";
+
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
+import {
+  DEFAULT_PRESENTATION_MODE,
+  PRESENTATION_MODE_LABELS,
+  type WorldHostSnapshot,
+  type WorldHostStatus,
+} from "../presentation/babylon/createWorldRuntime";
 
 import "./app.css";
 
+const INITIAL_SNAPSHOT: WorldHostSnapshot = {
+  status: "initializing",
+  activeMode: DEFAULT_PRESENTATION_MODE,
+  viewport: { width: 0, height: 0 },
+  errorMessage: null,
+};
+
+const STATUS_LABELS: Readonly<Record<WorldHostStatus, string>> = {
+  initializing: "Initializing",
+  ready: "Ready",
+  disposed: "Disposed",
+  error: "Error",
+};
+
 export function App() {
+  const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
+
+  const statusClassName =
+    snapshot.status === "error"
+      ? "runtime-status runtime-status--error"
+      : "runtime-status";
+
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -19,14 +48,25 @@ export function App() {
             <p className="runtime-card__eyebrow">PRESENTATION RUNTIME</p>
             <h2 id="runtime-title">Babylon.js</h2>
           </div>
-          <span className="runtime-status">Initialized</span>
+          <div className="runtime-meta">
+            <span className="runtime-mode">
+              {PRESENTATION_MODE_LABELS[snapshot.activeMode]}
+            </span>
+            <span className={statusClassName}>
+              {STATUS_LABELS[snapshot.status]}
+            </span>
+          </div>
         </div>
 
-        <BabylonViewport />
+        <BabylonViewport
+          mode={DEFAULT_PRESENTATION_MODE}
+          onSnapshotChange={setSnapshot}
+        />
 
         <p className="runtime-card__caption">
-          Empty scene by design. Authored places and game content will be added
-          in implementation tasks.
+          {snapshot.errorMessage
+            ? snapshot.errorMessage
+            : "Empty scene by design. Authored places and game content will be added in implementation tasks."}
         </p>
       </section>
 
