@@ -6,24 +6,24 @@
 - Working display title: Away Message: Prologue
 - Genre: character-driven life simulation with visual-novel presentation
 - Setting: a small town in 2005, during the player's senior year of high school
-- First target: browser-based web application
+- First target: browser-based web application (English-only for initial versions, localization-ready via stable IDs)
 - Current status: greenfield implementation foundation
 
 ## Premise
 
-The player lives through a consequential school year in a small town. Daily life is shaped by school, part-time work, money, routines, friendships, relationships, local places, travel, and the computer at home. The town and its residents continue to have lives beyond the player's current view.
+The player lives through an open-ended senior year in a small town. Daily life is shaped by school, part-time work, money, routines, friendships, relationships, local places, travel, and the computer at home. The town and its residents continue to have lives beyond the player's current view.
 
 The in-world computer is a meaningful part of the setting, not a menu pasted over the game. It has its own desktop, applications, files, browser, messaging, and online services. All online experiences are simulated game content; the game must never expose the player's real browser or navigate to arbitrary host websites.
 
 ## Main campaign scope
 
-The main progression concludes with graduation. After graduation, an optional and clearly labeled Endless Sandbox may continue the simulation without adding major new story chapters or a university arc.
+Away Message runs as an **Endless Sandbox set in Senior Year** without a hard graduation endpoint (see D-016). Rather than terminating in a fixed finale or university arc, academic rhythm is sustained by recurring **Midterm Exams** (roughly every 2 to 3 in-game weeks) followed by larger **Major Exams**, producing a **Student Ranking** that impacts mood, reputation, social appeal, and relationship opportunities.
 
-Do not expand the main campaign beyond this scope without an explicit decision.
+Do not introduce a hard campaign ending or university arc without an explicit decision.
 
 ## Core pillars
 
-1. **Character-led daily life** — school, part-time work, routines, needs, friendships, relationships, obligations, and meaningful choices.
+1. **Character-led daily life** — school, recurring exams and student ranking, part-time work, routines, needs, friendships, relationships, obligations, and meaningful choices.
 2. **A small but socially dense town** — multiple districts and places with distinct identities, services, workers, visitors, and schedules.
 3. **Living places** — authored scenes with visible people, objects, stations, hotspots, and activities rather than a chain of generic menus.
 4. **Physical continuity** — objects are somewhere in the world, carried, stored, delivered, used, or consumed.

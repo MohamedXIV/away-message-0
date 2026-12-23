@@ -4,18 +4,18 @@ These topics are intentionally not frozen. Coding agents must not invent final a
 
 ## World and narrative
 
-- Exact calendar display and pacing: simple day numbering versus months, years, and a fully displayed calendar.
-- Exact school-term and graduation pacing.
-- Final town name, district names, map layout, and initial place roster.
-- Final protagonist background, character roster, relationship arcs, and chapter structure.
-- Which locations are available at the start and how new places are discovered.
+- Exact exam cadence tuning (within the accepted 2 to 3 in-game weeks Midterm -> Major Exam rhythm and Student Ranking effects in D-016; numeric days with weekdays and 1 real second = 1 in-game minute pacing are accepted in D-013).
+- Final town name, district names, map layout, and expanded place roster beyond the initial Home -> Neighborhood -> School progression accepted in D-015.
+- Final protagonist background, character roster, relationship arcs, and storylet/scenario structure.
+- How additional locations beyond the initial Home -> Neighborhood -> School progression are discovered and unlocked.
+- Narrative authoring format for M5 (whether to adopt `inkjs` or use structured JSON/storylet catalogs behind the narrative adapter; AI-ready with 100% offline playability is accepted in D-017, and English-only for initial versions is accepted in D-018).
 
 ## Presentation and characters
 
 - Exact Inochi2D-to-Babylon integration: overlay, textured plane, or native renderer.
 - Which characters remain 2D puppets in the world and whether any require 3D locomotion.
-- Per-location presentation mode and camera/view requirements.
-- Final visual style, asset dimensions, lighting targets, and animation budget.
+- Secondary per-location presentation modes and camera/view requirements beyond the primary 2D visual-novel mode accepted in D-014.
+- Final visual style, asset dimensions, lighting targets, and animation budget (structured placeholders behind the asset resolver are used initially per D-014).
 
 ## Technology and production
 

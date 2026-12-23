@@ -51,3 +51,35 @@ A physical item must have a meaningful location or terminal disposition. Ownersh
 ## D-012 — Player navigation and contextual input
 
 Right-click is contextual throughout the in-world experience. Local desktop files require double-click. Web interactions inside the simulated browser use single-click. The in-world browser never navigates the host browser.
+
+## D-013 — Calendar display and real-time clock pacing
+
+Display days as a numeric day counter paired with days of the week (for example, Day 1 — Monday). The world clock runs in continuous real time at a Sims 4-style base time scale of 1 real second per 1 in-game minute (60x), kept configurable through named simulation tuning constants.
+
+## D-014 — Primary presentation mode and placeholder-first asset workflow
+
+2D visual-novel presentation is the primary presentation mode built on Babylon.js, while preserving extensibility for 2.5D, isometric 3D, and perspective 3D per place. Because final art assets do not exist yet, implement structured, semantic-ID-keyed placeholders behind the presentation-side asset resolver so final artwork and Inochi2D puppets can replace them without changing simulation or save contracts.
+
+## D-015 — Roadmap execution order and initial place progression
+
+Execute implementation sequentially following docs/ROADMAP.md (M1 through M7). For M3 initial world authoring, progress places in this order: Home, then Neighborhood, then School.
+
+## D-016 — Endless Senior Year sandbox and recurring exam ranking loop
+
+Away Message runs as an endless sandbox set during the player's senior year of high school without a hard graduation endpoint. Academic pacing is driven by a recurring exam cycle—a Midterm Exam roughly every 2 to 3 in-game weeks followed by a larger Major Exam—producing a Student Ranking that meaningfully affects mood, social appeal, reputation, and relationship opportunities.
+
+## D-017 — AI-ready dialogue seam with 100% offline playability
+
+Design narrative and dialogue contracts from Day 1 to support an optional AI realization layer over simulation-approved semantic utterance plans, while guaranteeing the entire game remains 100% playable offline through deterministic authored/symbolic fallbacks. The choice of narrative authoring tool (for example, inkjs versus structured JSON/storylet catalogs) remains open until M5.
+
+## D-018 — English-only for initial versions with localization-ready IDs
+
+Build player-facing text and dialogue generation in English only for the initial versions to keep compositional dialogue and authoring focused. Reference player-facing strings through stable content IDs rather than embedding prose in simulation logic so additional languages can be added cleanly later.
+
+## D-019 — Point-buy character creation and lightweight data-driven extensibility
+
+Define the rules and contracts for a CK3-inspired point-buy character creation system upfront (content catalogs expand later):
+
+- **Point budget:** Configurable starting budget (default 10 points) spent across core attributes (`intellect`, `charm`, `appearance`, `composure`, `savvy`), positive/negative traits (with mutual-exclusion rules and a trait cap), and optional high-school starting perks.
+- **Visual unlocks:** Portrait and appearance elements support optional `unlockRule` conditions (for example, higher `appearance` or specific traits unlocking extra portrait/styling elements), validated deterministically in pure simulation code (`validateCharacterDraft`) with automatic fallback if requirements are removed.
+- **Lightweight extensibility (aligned with D-010):** Keep attributes, traits, perks, and visual options in mergeable data registries, compute effective stats through a small source-attributed modifier resolver (`{ sourceId, stat, op, value, expiresAt? }`), and express unlock/eligibility checks via a bounded set of typed condition objects rather than a broad custom scripting DSL.
