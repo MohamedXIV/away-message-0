@@ -52,32 +52,40 @@ function createPlaceholderTexture(
   const context = texture.getContext();
   const baseColor =
     accentHex ??
-    FALLBACK_PALETTE[hashAssetId(assetId) % FALLBACK_PALETTE.length];
+    FALLBACK_PALETTE[hashAssetId(assetId) % FALLBACK_PALETTE.length] ??
+    "#2f4858";
 
   context.fillStyle = "#151924";
   context.fillRect(0, 0, PLACEHOLDER_WIDTH, PLACEHOLDER_HEIGHT);
 
+  context.fillStyle = "#d8d4cc";
+  context.fillRect(48, 48, PLACEHOLDER_WIDTH - 96, PLACEHOLDER_HEIGHT - 96);
+
   context.fillStyle = baseColor;
-  context.fillRect(36, 36, PLACEHOLDER_WIDTH - 72, PLACEHOLDER_HEIGHT - 72);
+  context.fillRect(52, 52, PLACEHOLDER_WIDTH - 104, PLACEHOLDER_HEIGHT - 104);
 
-  context.strokeStyle = "#d8d4cc";
-  context.lineWidth = 3;
-  context.strokeRect(52, 52, PLACEHOLDER_WIDTH - 104, PLACEHOLDER_HEIGHT - 104);
-
-  context.fillStyle = "#f2eee8";
-  context.font = "600 34px Inter, sans-serif";
-  context.textAlign = "center";
-  context.fillText(label, PLACEHOLDER_WIDTH / 2, PLACEHOLDER_HEIGHT / 2 - 8);
-
-  context.fillStyle = "#c8c4bc";
-  context.font = "500 20px monospace";
-  context.fillText(
-    `placeholder ${assetId}`,
-    PLACEHOLDER_WIDTH / 2,
-    PLACEHOLDER_HEIGHT / 2 + 32,
+  texture.drawText(
+    label,
+    null,
+    Math.round(PLACEHOLDER_HEIGHT / 2 - 8),
+    "600 34px sans-serif",
+    "#f2eee8",
+    null,
+    true,
+    false,
   );
 
-  texture.update();
+  texture.drawText(
+    `placeholder ${assetId}`,
+    null,
+    Math.round(PLACEHOLDER_HEIGHT / 2 + 34),
+    "500 20px monospace",
+    "#c8c4bc",
+    null,
+    true,
+    true,
+  );
+
   return texture;
 }
 
