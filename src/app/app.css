@@ -97,6 +97,22 @@ select {
   font-weight: 600;
 }
 
+.runtime-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-mode {
+  padding: 7px 11px;
+  border: 1px solid #3c3e4a;
+  border-radius: 999px;
+  color: #d6d3ce;
+  background: #22242e;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .runtime-status {
   padding: 7px 11px;
   border: 1px solid #315747;
@@ -105,6 +121,12 @@ select {
   background: #1c3028;
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.runtime-status--error {
+  border-color: #6b3438;
+  color: #f0b5b9;
+  background: #331c1e;
 }
 
 .world-viewport {
