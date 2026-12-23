@@ -32,6 +32,25 @@ import {
   disposeItemInstance,
   moveItemInstance,
 } from "../../items/inventory";
+import {
+  DEFAULT_OFFLINE_DIALOGUE_REALIZER,
+  resolveDialogueTurn,
+  type ActiveDialogueTurn,
+  type DialogueRealizer,
+} from "../../narrative/dialogueSeam";
+import {
+  evaluateSeniorExam,
+  findDueExamDay,
+  getUpcomingExamInfo,
+} from "../../narrative/examCycle";
+import {
+  INITIAL_NPC_CATALOG,
+  createInitialRelationships,
+  listNpcsAtPlace,
+  resolveNpcLocation,
+  type NpcDefinition,
+  type RelationshipState,
+} from "../../narrative/npcSchedules";
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import type { WorldCatalog } from "../../world/contracts";
 import { WorldRegistry } from "../../world/registry";
@@ -78,6 +97,10 @@ export interface CanonicalSimulationState {
   readonly workedJobKeys: readonly string[];
   readonly nextItemSeq: number;
   readonly protagonist: CharacterProfile;
+  readonly relationships: readonly RelationshipState[];
+  readonly activeDialogue: ActiveDialogueTurn | null;
+  readonly studentRank: number | null;
+  readonly completedExamDays: readonly number[];
 }
 
 export class SimulationEngine {
@@ -86,6 +109,8 @@ export class SimulationEngine {
   private readonly itemCatalog: ItemCatalog;
   private readonly activityCatalog: ActivityCatalog;
   private readonly characterRegistry: CharacterContentRegistry;
+  private readonly npcCatalog: readonly NpcDefinition[];
+  private readonly dialogueRealizer: DialogueRealizer;
   private state: CanonicalSimulationState;
 
   public constructor(
@@ -96,12 +121,16 @@ export class SimulationEngine {
     itemCatalog: ItemCatalog = INITIAL_ITEM_CATALOG,
     activityCatalog: ActivityCatalog = INITIAL_ACTIVITY_CATALOG,
     characterRegistry: CharacterContentRegistry = new CharacterContentRegistry(),
+    npcCatalog: readonly NpcDefinition[] = INITIAL_NPC_CATALOG,
+    dialogueRealizer: DialogueRealizer = DEFAULT_OFFLINE_DIALOGUE_REALIZER,
   ) {
     this.worldRegistry = new WorldRegistry(worldCatalog);
     this.transitCatalog = transitCatalog;
     this.itemCatalog = itemCatalog;
     this.activityCatalog = activityCatalog;
     this.characterRegistry = characterRegistry;
+    this.npcCatalog = npcCatalog;
+    this.dialogueRealizer = dialogueRealizer;
 
     const defaultPlace = this.worldRegistry.getPlace(
       this.worldRegistry.getTown().defaultPlaceId,
@@ -124,6 +153,10 @@ export class SimulationEngine {
       workedJobKeys: [],
       nextItemSeq: 0,
       protagonist: createDefaultProtagonistProfile(characterRegistry),
+      relationships: createInitialRelationships(npcCatalog),
+      activeDialogue: null,
+      studentRank: null,
+      completedExamDays: [],
     };
   }
 
@@ -162,6 +195,12 @@ export class SimulationEngine {
       protagonist:
         save.simulation.protagonist ??
         createDefaultProtagonistProfile(this.characterRegistry),
+      relationships:
+        save.simulation.relationships ??
+        createInitialRelationships(this.npcCatalog),
+      activeDialogue: null,
+      studentRank: save.simulation.studentRank ?? null,
+      completedExamDays: save.simulation.completedExamDays ?? [],
     });
 
     return [
@@ -174,6 +213,24 @@ export class SimulationEngine {
 
   public getHudProjection(): HudProjection {
     const parts = getClockParts(this.state.clock.totalGameMinutes);
+    const presentNpcs = listNpcsAtPlace(
+      this.npcCatalog,
+      this.state.activePlaceId,
+      this.state.clock.totalGameMinutes,
+    ).map((npc) => {
+      const rel = this.state.relationships.find((r) => r.npcId === npc.npcId);
+      return {
+        npcId: npc.npcId,
+        displayName: npc.displayName,
+        roleLabel: npc.roleLabel,
+        activityLabel: npc.activityLabel,
+        expression: npc.expression,
+        affinity: rel?.affinity ?? 10,
+        trust: rel?.trust ?? 10,
+      };
+    });
+
+    const examInfo = getUpcomingExamInfo(parts.dayNumber);
 
     return {
       revision: this.state.revision,
@@ -219,6 +276,16 @@ export class SimulationEngine {
         perkIds: this.state.protagonist.perkIds,
         appearance: this.state.protagonist.appearance,
         expression: this.state.protagonist.expression,
+      },
+      narrative: {
+        presentNpcs,
+        activeDialogue: this.state.activeDialogue,
+        exam: {
+          studentRank: this.state.studentRank,
+          nextExamKind: examInfo.nextExamKind,
+          nextExamDayNumber: examInfo.examDayNumber,
+          daysUntilExam: examInfo.daysUntilExam,
+        },
       },
     };
   }
@@ -310,7 +377,7 @@ export class SimulationEngine {
           return [];
         }
 
-        this.commitWithDeliveries({ clock: result.state });
+        this.commitWithTimeEffects({ clock: result.state });
         return this.buildClockEvents(result.dayRolledOver);
       }
 
@@ -356,11 +423,12 @@ export class SimulationEngine {
                 dayRolledOver: false,
               };
 
-        this.commitWithDeliveries({
+        this.commitWithTimeEffects({
           clock: clockResult.state,
           activePlaceId: targetPlace.placeId,
           activeViewId: targetView.viewId,
           activeFocusId: null,
+          activeDialogue: null,
           lastNotice: null,
         });
 
@@ -431,12 +499,13 @@ export class SimulationEngine {
           quote.totalMinutes,
         );
 
-        this.commitWithDeliveries({
+        this.commitWithTimeEffects({
           clock: clockResult.state,
           cashCents: this.state.cashCents - quote.fareCents,
           activePlaceId: quote.toPlaceId,
           activeViewId: quote.toViewId,
           activeFocusId: null,
+          activeDialogue: null,
           lastNotice: `Rode ${quote.lineLabel} to ${quote.toStopLabel} (${formatCurrencyCents(quote.fareCents)}).`,
         });
 
@@ -709,7 +778,7 @@ export class SimulationEngine {
           job.durationMinutes,
         );
 
-        this.commitWithDeliveries({
+        this.commitWithTimeEffects({
           clock: clockResult.state,
           cashCents: this.state.cashCents + job.payCents,
           energy: clampEnergy(this.state.energy - job.energyCost),
@@ -760,7 +829,7 @@ export class SimulationEngine {
           activity.durationMinutes,
         );
 
-        this.commitWithDeliveries({
+        this.commitWithTimeEffects({
           clock: clockResult.state,
           energy: clampEnergy(this.state.energy + activity.energyDelta),
           studyScore: Math.max(
@@ -808,6 +877,89 @@ export class SimulationEngine {
           },
         ];
       }
+
+      case "talk_to_npc": {
+        const npc = this.npcCatalog.find(
+          (candidate) => candidate.npcId === command.npcId,
+        );
+        if (!npc) {
+          return [];
+        }
+
+        const resolvedLoc = resolveNpcLocation(
+          npc,
+          this.state.clock.totalGameMinutes,
+        );
+        if (
+          !this.state.activePlaceId ||
+          resolvedLoc.placeId !== this.state.activePlaceId
+        ) {
+          this.commit({
+            lastNotice: `${npc.displayName} is not here right now.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const existingRel = this.state.relationships.find(
+          (rel) => rel.npcId === npc.npcId,
+        ) ?? {
+          npcId: npc.npcId,
+          affinity: 10,
+          trust: 10,
+          lastSpokenDay: null,
+        };
+
+        const outcome = resolveDialogueTurn({
+          npc,
+          relationship: existingRel,
+          topicId: command.topicId,
+          protagonist: this.state.protagonist,
+          dayNumber: parts.dayNumber,
+          studentRank: this.state.studentRank,
+          realizer: this.dialogueRealizer,
+        });
+
+        const nextRelationships = this.state.relationships.some(
+          (rel) => rel.npcId === npc.npcId,
+        )
+          ? this.state.relationships.map((rel) =>
+              rel.npcId === npc.npcId ? outcome.updatedRelationship : rel,
+            )
+          : [...this.state.relationships, outcome.updatedRelationship];
+
+        this.commit({
+          relationships: nextRelationships,
+          activeDialogue: outcome.turn,
+          lastNotice: `Talked with ${npc.displayName} (Affinity ${outcome.turn.affinity}).`,
+        });
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "close_dialogue": {
+        if (this.state.activeDialogue === null) {
+          return [];
+        }
+
+        this.commit({ activeDialogue: null });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
     }
   }
 
@@ -826,17 +978,20 @@ export class SimulationEngine {
       return [];
     }
 
-    this.commitWithDeliveries({ clock: result.state });
+    this.commitWithTimeEffects({ clock: result.state });
     return this.buildClockEvents(result.dayRolledOver);
   }
 
-  private commitWithDeliveries(
+  private commitWithTimeEffects(
     partial: Partial<CanonicalSimulationState>,
   ): void {
     const nextClock = partial.clock ?? this.state.clock;
     const baseItems = partial.itemInstances ?? this.state.itemInstances;
     const baseParcels = partial.parcels ?? this.state.parcels;
     const baseSeq = partial.nextItemSeq ?? this.state.nextItemSeq;
+    const baseStudy = partial.studyScore ?? this.state.studyScore;
+    const baseCompletedExams =
+      partial.completedExamDays ?? this.state.completedExamDays;
 
     const delivery = processParcelDeliveries(
       baseParcels,
@@ -845,22 +1000,50 @@ export class SimulationEngine {
       baseSeq,
     );
 
-    const deliveryNotice =
-      delivery.deliveredLabels.length > 0
-        ? `Parcel delivered to Home Hallway: ${delivery.deliveredLabels.join(", ")}.`
-        : null;
+    const parts = getClockParts(nextClock.totalGameMinutes);
+    const dueExamDay = findDueExamDay(parts.dayNumber, baseCompletedExams);
 
-    const mergedNotice =
-      deliveryNotice && partial.lastNotice
-        ? `${partial.lastNotice} ${deliveryNotice}`
-        : deliveryNotice ?? partial.lastNotice;
+    let nextStudentRank = partial.studentRank ?? this.state.studentRank;
+    let nextCompletedExams = baseCompletedExams;
+    let examNotice: string | null = null;
+
+    if (dueExamDay !== null) {
+      const evaluation = evaluateSeniorExam({
+        dayNumber: dueExamDay,
+        studyScore: baseStudy,
+        intellect: this.state.protagonist.effectiveAttributes.intellect,
+        composure: this.state.protagonist.effectiveAttributes.composure,
+      });
+      nextStudentRank = evaluation.studentRank;
+      nextCompletedExams = [...baseCompletedExams, dueExamDay];
+      examNotice = evaluation.notice;
+    }
+
+    const notices: string[] = [];
+    if (partial.lastNotice) {
+      notices.push(partial.lastNotice);
+    }
+    if (delivery.deliveredLabels.length > 0) {
+      notices.push(
+        `Parcel delivered to Home Hallway: ${delivery.deliveredLabels.join(", ")}.`,
+      );
+    }
+    if (examNotice) {
+      notices.push(examNotice);
+    }
 
     this.commit({
       ...partial,
       parcels: delivery.parcels,
       itemInstances: delivery.itemInstances,
       nextItemSeq: delivery.nextItemSeq,
-      ...(mergedNotice !== undefined ? { lastNotice: mergedNotice } : {}),
+      studentRank: nextStudentRank,
+      completedExamDays: nextCompletedExams,
+      ...(notices.length > 0
+        ? { lastNotice: notices.join(" ") }
+        : partial.lastNotice === null
+          ? { lastNotice: null }
+          : {}),
     });
   }
 

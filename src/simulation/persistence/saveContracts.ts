@@ -15,6 +15,10 @@ import type {
 } from "../../items/contracts";
 import { createInitialItemInstances } from "../../items/initialItemCatalog";
 import {
+  createInitialRelationships,
+  type RelationshipState,
+} from "../../narrative/npcSchedules";
+import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
   type WorldClockState,
@@ -46,6 +50,9 @@ export interface SaveSimulationSnapshotV1 {
   readonly workedJobKeys?: readonly string[];
   readonly nextItemSeq?: number;
   readonly protagonist?: CharacterProfile;
+  readonly relationships?: readonly RelationshipState[];
+  readonly studentRank?: number | null;
+  readonly completedExamDays?: readonly number[];
 }
 
 export interface SaveDocumentV1 {
@@ -311,6 +318,45 @@ function parseProtagonist(raw: unknown): CharacterProfile | null {
   return validated.resolvedProfile;
 }
 
+function parseRelationships(
+  raw: unknown,
+): readonly RelationshipState[] | null {
+  if (raw === undefined) {
+    return createInitialRelationships();
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  const parsed: RelationshipState[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    if (
+      !isCleanId(entry.npcId) ||
+      typeof entry.affinity !== "number" ||
+      !Number.isFinite(entry.affinity) ||
+      typeof entry.trust !== "number" ||
+      !Number.isFinite(entry.trust) ||
+      (entry.lastSpokenDay !== null &&
+        typeof entry.lastSpokenDay !== "number")
+    ) {
+      return null;
+    }
+
+    parsed.push({
+      npcId: entry.npcId,
+      affinity: Math.max(-100, Math.min(100, Math.round(entry.affinity))),
+      trust: Math.max(0, Math.min(100, Math.round(entry.trust))),
+      lastSpokenDay:
+        entry.lastSpokenDay === null ? null : Math.floor(entry.lastSpokenDay),
+    });
+  }
+
+  return parsed;
+}
+
 export function buildSaveStorageKey(slotId = DEFAULT_SAVE_SLOT_ID): string {
   if (!isValidSlotId(slotId)) {
     throw new Error(
@@ -367,6 +413,9 @@ export function createSaveDocument(
         appearance: { ...state.protagonist.appearance },
         modifiers: state.protagonist.modifiers.map((m) => ({ ...m })),
       },
+      relationships: state.relationships.map((rel) => ({ ...rel })),
+      studentRank: state.studentRank,
+      completedExamDays: [...state.completedExamDays],
     },
   };
 }
@@ -438,8 +487,15 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
   const shopStock = parseShopStock(raw.simulation.shopStock);
   const parcels = parseParcels(raw.simulation.parcels);
   const protagonist = parseProtagonist(raw.simulation.protagonist);
+  const relationships = parseRelationships(raw.simulation.relationships);
 
-  if (!itemInstances || !shopStock || !parcels || !protagonist) {
+  if (
+    !itemInstances ||
+    !shopStock ||
+    !parcels ||
+    !protagonist ||
+    !relationships
+  ) {
     return null;
   }
 
@@ -476,11 +532,32 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
         ? Math.floor(rawSeq)
         : null;
 
+  const rawRank = raw.simulation.studentRank;
+  const studentRank =
+    rawRank === undefined || rawRank === null
+      ? null
+      : typeof rawRank === "number" && Number.isFinite(rawRank) && rawRank >= 1
+        ? Math.floor(rawRank)
+        : undefined;
+
+  const rawExams = raw.simulation.completedExamDays;
+  const completedExamDays =
+    rawExams === undefined
+      ? []
+      : Array.isArray(rawExams) &&
+          rawExams.every(
+            (day) => typeof day === "number" && Number.isFinite(day) && day >= 1,
+          )
+        ? (rawExams as number[]).map((day) => Math.floor(day))
+        : null;
+
   if (
     energy === null ||
     studyScore === null ||
     workedJobKeys === null ||
-    nextItemSeq === null
+    nextItemSeq === null ||
+    studentRank === undefined ||
+    completedExamDays === null
   ) {
     return null;
   }
@@ -508,6 +585,9 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       workedJobKeys,
       nextItemSeq,
       protagonist,
+      relationships,
+      studentRank,
+      completedExamDays,
     },
   };
 }
