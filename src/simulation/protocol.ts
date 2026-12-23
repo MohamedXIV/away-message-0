@@ -1,3 +1,4 @@
+import type { CharacterDraft } from "../characters/contracts";
 import type {
   ItemLocation,
   TerminalDisposition,
@@ -54,6 +55,10 @@ export type SimulationCommand =
   | {
       readonly type: "perform_activity";
       readonly activityId: string;
+    }
+  | {
+      readonly type: "apply_character_draft";
+      readonly draft: CharacterDraft;
     };
 
 export type SimulationQuery =

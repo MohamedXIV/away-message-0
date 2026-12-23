@@ -16,6 +16,12 @@ import {
   INITIAL_ACTIVITY_CATALOG,
   createInitialShopStock,
 } from "../../activities/initialActivityCatalog";
+import {
+  CharacterContentRegistry,
+  createDefaultProtagonistProfile,
+  validateCharacterDraft,
+} from "../../characters/characterCreation";
+import type { CharacterProfile } from "../../characters/contracts";
 import type { ItemCatalog, ItemInstance } from "../../items/contracts";
 import {
   INITIAL_ITEM_CATALOG,
@@ -71,6 +77,7 @@ export interface CanonicalSimulationState {
   readonly parcels: readonly ParcelOrder[];
   readonly workedJobKeys: readonly string[];
   readonly nextItemSeq: number;
+  readonly protagonist: CharacterProfile;
 }
 
 export class SimulationEngine {
@@ -78,6 +85,7 @@ export class SimulationEngine {
   private readonly transitCatalog: TransitCatalog;
   private readonly itemCatalog: ItemCatalog;
   private readonly activityCatalog: ActivityCatalog;
+  private readonly characterRegistry: CharacterContentRegistry;
   private state: CanonicalSimulationState;
 
   public constructor(
@@ -87,11 +95,13 @@ export class SimulationEngine {
     startingCashCents = DEFAULT_STARTING_CASH_CENTS,
     itemCatalog: ItemCatalog = INITIAL_ITEM_CATALOG,
     activityCatalog: ActivityCatalog = INITIAL_ACTIVITY_CATALOG,
+    characterRegistry: CharacterContentRegistry = new CharacterContentRegistry(),
   ) {
     this.worldRegistry = new WorldRegistry(worldCatalog);
     this.transitCatalog = transitCatalog;
     this.itemCatalog = itemCatalog;
     this.activityCatalog = activityCatalog;
+    this.characterRegistry = characterRegistry;
 
     const defaultPlace = this.worldRegistry.getPlace(
       this.worldRegistry.getTown().defaultPlaceId,
@@ -113,6 +123,7 @@ export class SimulationEngine {
       parcels: [],
       workedJobKeys: [],
       nextItemSeq: 0,
+      protagonist: createDefaultProtagonistProfile(characterRegistry),
     };
   }
 
@@ -148,6 +159,9 @@ export class SimulationEngine {
       parcels: save.simulation.parcels ?? [],
       workedJobKeys: save.simulation.workedJobKeys ?? [],
       nextItemSeq: save.simulation.nextItemSeq ?? 0,
+      protagonist:
+        save.simulation.protagonist ??
+        createDefaultProtagonistProfile(this.characterRegistry),
     });
 
     return [
@@ -197,6 +211,15 @@ export class SimulationEngine {
         activityCatalog: this.activityCatalog,
         itemCatalog: this.itemCatalog,
       }),
+      protagonist: {
+        displayName: this.state.protagonist.displayName,
+        baseAttributes: this.state.protagonist.baseAttributes,
+        effectiveAttributes: this.state.protagonist.effectiveAttributes,
+        traitIds: this.state.protagonist.traitIds,
+        perkIds: this.state.protagonist.perkIds,
+        appearance: this.state.protagonist.appearance,
+        expression: this.state.protagonist.expression,
+      },
     };
   }
 
@@ -748,6 +771,42 @@ export class SimulationEngine {
         });
 
         return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "apply_character_draft": {
+        const validation = validateCharacterDraft(
+          command.draft,
+          this.characterRegistry,
+        );
+
+        if (!validation.ok) {
+          this.commit({
+            lastNotice: validation.errors[0] ?? "Character draft is invalid.",
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const cashBonusDelta =
+          validation.resolvedProfile.startingCashBonusCents -
+          this.state.protagonist.startingCashBonusCents;
+
+        this.commit({
+          protagonist: validation.resolvedProfile,
+          cashCents: Math.max(0, this.state.cashCents + cashBonusDelta),
+          lastNotice: `Updated protagonist profile: ${validation.resolvedProfile.displayName}.`,
+        });
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
       }
     }
   }
