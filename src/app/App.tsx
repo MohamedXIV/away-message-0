@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
   DEFAULT_PRESENTATION_MODE,
@@ -171,6 +172,16 @@ export function App() {
   };
 
   const places = WORLD_REGISTRY.listPlaces();
+  const placeContainers = useMemo(
+    () =>
+      hud
+        ? hud.inventory.accessibleContainers.filter(
+            (container) => container.ownerKind === "place",
+          )
+        : [],
+    [hud],
+  );
+  const firstPlaceContainer = placeContainers[0] ?? null;
 
   return (
     <main className="app-shell">
@@ -314,6 +325,121 @@ export function App() {
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {hud && activePlace && (
+          <div className="inventory-bar" aria-label="Items and containers">
+            {hud.inventory.accessibleContainers.map((container) => (
+              <div key={container.containerId} className="inventory-group">
+                <span className="nav-bar__label">
+                  {`${container.displayName} (${container.items.length}/${container.maxItems})`}
+                </span>
+                <div className="nav-bar__group">
+                  {container.items.length === 0 ? (
+                    <span className="inventory-empty">Empty</span>
+                  ) : (
+                    container.items.map((item) => (
+                      <span key={item.instanceId} className="inventory-chip">
+                        <span>{item.displayName}</span>
+                        {container.ownerKind === "player_carried" ? (
+                          <>
+                            {item.consumable && (
+                              <button
+                                type="button"
+                                className="inventory-action"
+                                onClick={() =>
+                                  simulationRef.current?.disposeItem(
+                                    item.instanceId,
+                                    "consumed",
+                                  )
+                                }
+                              >
+                                Eat
+                              </button>
+                            )}
+                            {firstPlaceContainer && (
+                              <button
+                                type="button"
+                                className="inventory-action"
+                                onClick={() =>
+                                  simulationRef.current?.moveItem(
+                                    item.instanceId,
+                                    {
+                                      kind: "container",
+                                      containerId:
+                                        firstPlaceContainer.containerId,
+                                    },
+                                  )
+                                }
+                              >
+                                Store
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="inventory-action"
+                              onClick={() =>
+                                simulationRef.current?.moveItem(
+                                  item.instanceId,
+                                  {
+                                    kind: "place",
+                                    placeId: activePlace.placeId,
+                                    viewId:
+                                      hud.activeViewId ??
+                                      activePlace.defaultViewId,
+                                  },
+                                )
+                              }
+                            >
+                              Drop
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="inventory-action"
+                            onClick={() =>
+                              simulationRef.current?.moveItem(item.instanceId, {
+                                kind: "container",
+                                containerId: PLAYER_BACKPACK_CONTAINER_ID,
+                              })
+                            }
+                          >
+                            Take
+                          </button>
+                        )}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            ))}
+
+            {hud.inventory.placeItems.length > 0 && (
+              <div className="inventory-group">
+                <span className="nav-bar__label">Here</span>
+                <div className="nav-bar__group">
+                  {hud.inventory.placeItems.map((item) => (
+                    <span key={item.instanceId} className="inventory-chip">
+                      <span>{item.displayName}</span>
+                      <button
+                        type="button"
+                        className="inventory-action"
+                        onClick={() =>
+                          simulationRef.current?.moveItem(item.instanceId, {
+                            kind: "container",
+                            containerId: PLAYER_BACKPACK_CONTAINER_ID,
+                          })
+                        }
+                      >
+                        Take
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -1,3 +1,9 @@
+import type {
+  ItemInstance,
+  ItemLocation,
+  TerminalDisposition,
+} from "../../items/contracts";
+import { createInitialItemInstances } from "../../items/initialItemCatalog";
 import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
@@ -10,11 +16,19 @@ export const CURRENT_SAVE_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_SAVE_SLOT_ID = "slot_1";
 export const DEFAULT_STARTING_CASH_CENTS = 2000;
 
+const VALID_DISPOSITIONS: readonly TerminalDisposition[] = [
+  "consumed",
+  "discarded",
+  "lost",
+  "delivered",
+];
+
 export interface SaveSimulationSnapshotV1 {
   readonly clock: WorldClockState;
   readonly cashCents: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
+  readonly itemInstances?: readonly ItemInstance[];
 }
 
 export interface SaveDocumentV1 {
@@ -61,6 +75,89 @@ function isValidClockSpeed(value: unknown): value is ClockSpeedMultiplier {
   );
 }
 
+function isCleanId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !value.includes(":");
+}
+
+function parseItemLocation(raw: unknown): ItemLocation | null {
+  if (!isRecord(raw) || typeof raw.kind !== "string") {
+    return null;
+  }
+
+  switch (raw.kind) {
+    case "carried":
+      return isCleanId(raw.actorId)
+        ? { kind: "carried", actorId: raw.actorId }
+        : null;
+    case "container":
+      return isCleanId(raw.containerId)
+        ? { kind: "container", containerId: raw.containerId }
+        : null;
+    case "place": {
+      if (!isCleanId(raw.placeId)) {
+        return null;
+      }
+      if (raw.viewId !== undefined && !isCleanId(raw.viewId)) {
+        return null;
+      }
+      return raw.viewId !== undefined
+        ? { kind: "place", placeId: raw.placeId, viewId: raw.viewId }
+        : { kind: "place", placeId: raw.placeId };
+    }
+    case "disposed": {
+      const disp = raw.disposition;
+      const minute = raw.disposedAtGameMinute;
+      if (
+        typeof disp !== "string" ||
+        !(VALID_DISPOSITIONS as readonly string[]).includes(disp) ||
+        typeof minute !== "number" ||
+        !Number.isFinite(minute) ||
+        minute < 0
+      ) {
+        return null;
+      }
+      return {
+        kind: "disposed",
+        disposition: disp as TerminalDisposition,
+        disposedAtGameMinute: Math.floor(minute),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function parseItemInstances(raw: unknown): readonly ItemInstance[] | null {
+  if (raw === undefined) {
+    return createInitialItemInstances();
+  }
+
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  const parsed: ItemInstance[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    if (!isCleanId(entry.instanceId) || !isCleanId(entry.definitionId)) {
+      return null;
+    }
+    const location = parseItemLocation(entry.location);
+    if (!location) {
+      return null;
+    }
+    parsed.push({
+      instanceId: entry.instanceId,
+      definitionId: entry.definitionId,
+      location,
+    });
+  }
+
+  return parsed;
+}
+
 export function buildSaveStorageKey(slotId = DEFAULT_SAVE_SLOT_ID): string {
   if (!isValidSlotId(slotId)) {
     throw new Error(
@@ -97,6 +194,11 @@ export function createSaveDocument(
       cashCents: state.cashCents,
       activePlaceId: state.activePlaceId,
       activeViewId: state.activeViewId,
+      itemInstances: state.itemInstances.map((instance) => ({
+        instanceId: instance.instanceId,
+        definitionId: instance.definitionId,
+        location: { ...instance.location },
+      })),
     },
   };
 }
@@ -164,6 +266,11 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
     return null;
   }
 
+  const itemInstances = parseItemInstances(raw.simulation.itemInstances);
+  if (!itemInstances) {
+    return null;
+  }
+
   return {
     namespace: SAVE_NAMESPACE,
     schemaVersion: 1,
@@ -179,6 +286,7 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       cashCents,
       activePlaceId,
       activeViewId,
+      itemInstances,
     },
   };
 }

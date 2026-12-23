@@ -1,3 +1,7 @@
+import type {
+  ItemLocation,
+  TerminalDisposition,
+} from "../items/contracts";
 import type { ClockSpeedMultiplier, Weekday } from "./clock/worldClock";
 import type { HudProjection, PlaceFocusProjection } from "./projections";
 
@@ -23,7 +27,17 @@ export type SimulationCommand =
     }
   | { readonly type: "switch_view"; readonly viewId: string }
   | { readonly type: "enter_focus"; readonly focusId: string }
-  | { readonly type: "exit_focus" };
+  | { readonly type: "exit_focus" }
+  | {
+      readonly type: "move_item";
+      readonly itemInstanceId: string;
+      readonly destination: ItemLocation;
+    }
+  | {
+      readonly type: "dispose_item";
+      readonly itemInstanceId: string;
+      readonly disposition: TerminalDisposition;
+    };
 
 export type SimulationQuery =
   | { readonly type: "get_hud_projection" }
