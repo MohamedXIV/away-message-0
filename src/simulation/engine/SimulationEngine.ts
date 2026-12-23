@@ -1,3 +1,21 @@
+import {
+  buildActivitiesProjection,
+  buildJobDayKey,
+  buyShopItem,
+  clampEnergy,
+  orderParcel,
+  processParcelDeliveries,
+} from "../../activities/activitySystem";
+import type {
+  ActivityCatalog,
+  ParcelOrder,
+  ShopStockState,
+} from "../../activities/contracts";
+import {
+  DEFAULT_STARTING_ENERGY,
+  INITIAL_ACTIVITY_CATALOG,
+  createInitialShopStock,
+} from "../../activities/initialActivityCatalog";
 import type { ItemCatalog, ItemInstance } from "../../items/contracts";
 import {
   INITIAL_ITEM_CATALOG,
@@ -42,17 +60,24 @@ export interface CanonicalSimulationState {
   readonly revision: number;
   readonly clock: WorldClockState;
   readonly cashCents: number;
+  readonly energy: number;
+  readonly studyScore: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;
   readonly lastNotice: string | null;
   readonly itemInstances: readonly ItemInstance[];
+  readonly shopStock: ShopStockState;
+  readonly parcels: readonly ParcelOrder[];
+  readonly workedJobKeys: readonly string[];
+  readonly nextItemSeq: number;
 }
 
 export class SimulationEngine {
   private readonly worldRegistry: WorldRegistry;
   private readonly transitCatalog: TransitCatalog;
   private readonly itemCatalog: ItemCatalog;
+  private readonly activityCatalog: ActivityCatalog;
   private state: CanonicalSimulationState;
 
   public constructor(
@@ -61,10 +86,12 @@ export class SimulationEngine {
     transitCatalog: TransitCatalog = INITIAL_TRANSIT_CATALOG,
     startingCashCents = DEFAULT_STARTING_CASH_CENTS,
     itemCatalog: ItemCatalog = INITIAL_ITEM_CATALOG,
+    activityCatalog: ActivityCatalog = INITIAL_ACTIVITY_CATALOG,
   ) {
     this.worldRegistry = new WorldRegistry(worldCatalog);
     this.transitCatalog = transitCatalog;
     this.itemCatalog = itemCatalog;
+    this.activityCatalog = activityCatalog;
 
     const defaultPlace = this.worldRegistry.getPlace(
       this.worldRegistry.getTown().defaultPlaceId,
@@ -75,11 +102,17 @@ export class SimulationEngine {
       revision: 0,
       clock: createInitialClockState(startMinuteOfDay),
       cashCents: Math.max(0, Math.floor(startingCashCents)),
+      energy: DEFAULT_STARTING_ENERGY,
+      studyScore: 0,
       activePlaceId: defaultPlace?.placeId ?? null,
       activeViewId: defaultPlace?.defaultViewId ?? null,
       activeFocusId: null,
       lastNotice: null,
       itemInstances: createInitialItemInstances(itemCatalog),
+      shopStock: createInitialShopStock(activityCatalog),
+      parcels: [],
+      workedJobKeys: [],
+      nextItemSeq: 0,
     };
   }
 
@@ -100,6 +133,8 @@ export class SimulationEngine {
         speedMultiplier: save.simulation.clock.speedMultiplier,
       },
       cashCents: save.simulation.cashCents,
+      energy: save.simulation.energy ?? DEFAULT_STARTING_ENERGY,
+      studyScore: save.simulation.studyScore ?? 0,
       activePlaceId: save.simulation.activePlaceId,
       activeViewId: save.simulation.activeViewId,
       activeFocusId: null,
@@ -107,6 +142,12 @@ export class SimulationEngine {
       itemInstances:
         save.simulation.itemInstances ??
         createInitialItemInstances(this.itemCatalog),
+      shopStock:
+        save.simulation.shopStock ??
+        createInitialShopStock(this.activityCatalog),
+      parcels: save.simulation.parcels ?? [],
+      workedJobKeys: save.simulation.workedJobKeys ?? [],
+      nextItemSeq: save.simulation.nextItemSeq ?? 0,
     });
 
     return [
@@ -145,6 +186,17 @@ export class SimulationEngine {
         this.itemCatalog,
         this.state.activePlaceId,
       ),
+      activities: buildActivitiesProjection({
+        activePlaceId: this.state.activePlaceId,
+        totalGameMinutes: this.state.clock.totalGameMinutes,
+        energy: this.state.energy,
+        studyScore: this.state.studyScore,
+        shopStock: this.state.shopStock,
+        parcels: this.state.parcels,
+        workedJobKeys: this.state.workedJobKeys,
+        activityCatalog: this.activityCatalog,
+        itemCatalog: this.itemCatalog,
+      }),
     };
   }
 
@@ -235,7 +287,7 @@ export class SimulationEngine {
           return [];
         }
 
-        this.commit({ clock: result.state });
+        this.commitWithDeliveries({ clock: result.state });
         return this.buildClockEvents(result.dayRolledOver);
       }
 
@@ -281,7 +333,7 @@ export class SimulationEngine {
                 dayRolledOver: false,
               };
 
-        this.commit({
+        this.commitWithDeliveries({
           clock: clockResult.state,
           activePlaceId: targetPlace.placeId,
           activeViewId: targetView.viewId,
@@ -356,7 +408,7 @@ export class SimulationEngine {
           quote.totalMinutes,
         );
 
-        this.commit({
+        this.commitWithDeliveries({
           clock: clockResult.state,
           cashCents: this.state.cashCents - quote.fareCents,
           activePlaceId: quote.toPlaceId,
@@ -487,8 +539,10 @@ export class SimulationEngine {
         if (!result.ok) {
           this.commit({ lastNotice: result.reason });
         } else {
+          const energyBoost = command.disposition === "consumed" ? 15 : 0;
           this.commit({
             itemInstances: result.instances,
+            energy: clampEnergy(this.state.energy + energyBoost),
             lastNotice: result.notice,
           });
         }
@@ -499,6 +553,201 @@ export class SimulationEngine {
             projection: this.getHudProjection(),
           },
         ];
+      }
+
+      case "buy_shop_item": {
+        const result = buyShopItem({
+          shopId: command.shopId,
+          definitionId: command.definitionId,
+          activePlaceId: this.state.activePlaceId,
+          totalGameMinutes: this.state.clock.totalGameMinutes,
+          cashCents: this.state.cashCents,
+          shopStock: this.state.shopStock,
+          itemInstances: this.state.itemInstances,
+          nextItemSeq: this.state.nextItemSeq,
+          activityCatalog: this.activityCatalog,
+          itemCatalog: this.itemCatalog,
+        });
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason ?? "Purchase failed." });
+        } else {
+          this.commit({
+            cashCents: result.cashCents,
+            shopStock: result.shopStock,
+            itemInstances: result.itemInstances,
+            nextItemSeq: result.nextItemSeq,
+            lastNotice: result.notice ?? null,
+          });
+        }
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "order_parcel": {
+        const result = orderParcel({
+          definitionId: command.definitionId,
+          totalGameMinutes: this.state.clock.totalGameMinutes,
+          cashCents: this.state.cashCents,
+          parcels: this.state.parcels,
+          nextItemSeq: this.state.nextItemSeq,
+          itemCatalog: this.itemCatalog,
+        });
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason ?? "Order failed." });
+        } else {
+          this.commit({
+            cashCents: result.cashCents,
+            parcels: result.parcels,
+            nextItemSeq: result.nextItemSeq,
+            lastNotice: result.notice ?? null,
+          });
+        }
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "work_shift": {
+        const job = this.activityCatalog.jobs.find(
+          (candidate) => candidate.jobId === command.jobId,
+        );
+        if (!job) {
+          return [];
+        }
+
+        if (this.state.activePlaceId !== job.placeId) {
+          this.commit({
+            lastNotice: `You need to be at the workplace for ${job.displayName}.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const dayKey = buildJobDayKey(parts.dayNumber, job.jobId);
+
+        if (this.state.workedJobKeys.includes(dayKey)) {
+          this.commit({
+            lastNotice: `You already completed ${job.displayName} today.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        if (
+          !job.days.includes(parts.weekday) ||
+          parts.minuteOfDay < job.earliestStartMinute ||
+          parts.minuteOfDay > job.latestStartMinute
+        ) {
+          this.commit({
+            lastNotice: `${job.displayName} is outside shift hours right now.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        if (this.state.energy < job.energyCost) {
+          this.commit({
+            lastNotice: `Too tired for ${job.displayName} (needs ${job.energyCost} energy).`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const clockResult = advanceClockByGameMinutes(
+          this.state.clock,
+          job.durationMinutes,
+        );
+
+        this.commitWithDeliveries({
+          clock: clockResult.state,
+          cashCents: this.state.cashCents + job.payCents,
+          energy: clampEnergy(this.state.energy - job.energyCost),
+          workedJobKeys: [...this.state.workedJobKeys, dayKey],
+          lastNotice: `Completed ${job.displayName} and earned ${formatCurrencyCents(job.payCents)}.`,
+        });
+
+        return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "perform_activity": {
+        const activity = this.activityCatalog.activities.find(
+          (candidate) => candidate.activityId === command.activityId,
+        );
+        if (!activity) {
+          return [];
+        }
+
+        if (this.state.activePlaceId !== activity.placeId) {
+          this.commit({
+            lastNotice: `You cannot do ${activity.displayName} from here.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        if (
+          activity.energyDelta < 0 &&
+          this.state.energy < Math.abs(activity.energyDelta)
+        ) {
+          this.commit({
+            lastNotice: `Too tired to ${activity.displayName.toLowerCase()}.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const clockResult = advanceClockByGameMinutes(
+          this.state.clock,
+          activity.durationMinutes,
+        );
+
+        this.commitWithDeliveries({
+          clock: clockResult.state,
+          energy: clampEnergy(this.state.energy + activity.energyDelta),
+          studyScore: Math.max(
+            0,
+            this.state.studyScore + activity.studyProgressDelta,
+          ),
+          lastNotice: `${activity.displayName} (${activity.durationMinutes}m).`,
+        });
+
+        return this.buildClockEvents(clockResult.dayRolledOver);
       }
     }
   }
@@ -518,8 +767,42 @@ export class SimulationEngine {
       return [];
     }
 
-    this.commit({ clock: result.state });
+    this.commitWithDeliveries({ clock: result.state });
     return this.buildClockEvents(result.dayRolledOver);
+  }
+
+  private commitWithDeliveries(
+    partial: Partial<CanonicalSimulationState>,
+  ): void {
+    const nextClock = partial.clock ?? this.state.clock;
+    const baseItems = partial.itemInstances ?? this.state.itemInstances;
+    const baseParcels = partial.parcels ?? this.state.parcels;
+    const baseSeq = partial.nextItemSeq ?? this.state.nextItemSeq;
+
+    const delivery = processParcelDeliveries(
+      baseParcels,
+      baseItems,
+      nextClock.totalGameMinutes,
+      baseSeq,
+    );
+
+    const deliveryNotice =
+      delivery.deliveredLabels.length > 0
+        ? `Parcel delivered to Home Hallway: ${delivery.deliveredLabels.join(", ")}.`
+        : null;
+
+    const mergedNotice =
+      deliveryNotice && partial.lastNotice
+        ? `${partial.lastNotice} ${deliveryNotice}`
+        : deliveryNotice ?? partial.lastNotice;
+
+    this.commit({
+      ...partial,
+      parcels: delivery.parcels,
+      itemInstances: delivery.itemInstances,
+      nextItemSeq: delivery.nextItemSeq,
+      ...(mergedNotice !== undefined ? { lastNotice: mergedNotice } : {}),
+    });
   }
 
   private commit(partial: Partial<CanonicalSimulationState>): void {

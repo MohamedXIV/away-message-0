@@ -1,3 +1,9 @@
+import { buildActivitiesProjection } from "../../activities/activitySystem";
+import {
+  DEFAULT_STARTING_ENERGY,
+  INITIAL_ACTIVITY_CATALOG,
+  createInitialShopStock,
+} from "../../activities/initialActivityCatalog";
 import type {
   ItemLocation,
   TerminalDisposition,
@@ -48,6 +54,10 @@ export interface SimulationClient {
     itemInstanceId: string,
     disposition: TerminalDisposition,
   ) => void;
+  buyShopItem: (shopId: string, definitionId: string) => void;
+  orderParcel: (definitionId: string) => void;
+  workShift: (jobId: string) => void;
+  performActivity: (activityId: string) => void;
   dispose: () => void;
 }
 
@@ -83,6 +93,17 @@ function createInitialHudProjection(): HudProjection {
       INITIAL_ITEM_CATALOG,
       activePlaceId,
     ),
+    activities: buildActivitiesProjection({
+      activePlaceId,
+      totalGameMinutes: initialClock.totalGameMinutes,
+      energy: DEFAULT_STARTING_ENERGY,
+      studyScore: 0,
+      shopStock: createInitialShopStock(),
+      parcels: [],
+      workedJobKeys: [],
+      activityCatalog: INITIAL_ACTIVITY_CATALOG,
+      itemCatalog: INITIAL_ITEM_CATALOG,
+    }),
   };
 }
 
@@ -246,6 +267,31 @@ export function createSimulationClient(): SimulationClient {
         type: "dispose_item",
         itemInstanceId,
         disposition,
+      });
+    },
+    buyShopItem: (shopId, definitionId) => {
+      sendCommand({
+        type: "buy_shop_item",
+        shopId,
+        definitionId,
+      });
+    },
+    orderParcel: (definitionId) => {
+      sendCommand({
+        type: "order_parcel",
+        definitionId,
+      });
+    },
+    workShift: (jobId) => {
+      sendCommand({
+        type: "work_shift",
+        jobId,
+      });
+    },
+    performActivity: (activityId) => {
+      sendCommand({
+        type: "perform_activity",
+        activityId,
       });
     },
     dispose: () => {

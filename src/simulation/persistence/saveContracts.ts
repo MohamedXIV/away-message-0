@@ -1,3 +1,8 @@
+import type { ParcelOrder, ShopStockState } from "../../activities/contracts";
+import {
+  DEFAULT_STARTING_ENERGY,
+  createInitialShopStock,
+} from "../../activities/initialActivityCatalog";
 import type {
   ItemInstance,
   ItemLocation,
@@ -29,6 +34,12 @@ export interface SaveSimulationSnapshotV1 {
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
   readonly itemInstances?: readonly ItemInstance[];
+  readonly energy?: number;
+  readonly studyScore?: number;
+  readonly shopStock?: ShopStockState;
+  readonly parcels?: readonly ParcelOrder[];
+  readonly workedJobKeys?: readonly string[];
+  readonly nextItemSeq?: number;
 }
 
 export interface SaveDocumentV1 {
@@ -158,6 +169,88 @@ function parseItemInstances(raw: unknown): readonly ItemInstance[] | null {
   return parsed;
 }
 
+function parseShopStock(raw: unknown): ShopStockState | null {
+  if (raw === undefined) {
+    return createInitialShopStock();
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const result: Record<string, Record<string, number>> = {};
+  for (const [shopId, items] of Object.entries(raw)) {
+    if (!isCleanId(shopId) || !isRecord(items)) {
+      return null;
+    }
+    const shopMap: Record<string, number> = {};
+    for (const [defId, qty] of Object.entries(items)) {
+      if (
+        !isCleanId(defId) ||
+        typeof qty !== "number" ||
+        !Number.isFinite(qty) ||
+        qty < 0
+      ) {
+        return null;
+      }
+      shopMap[defId] = Math.floor(qty);
+    }
+    result[shopId] = shopMap;
+  }
+  return result;
+}
+
+function parseParcels(raw: unknown): readonly ParcelOrder[] | null {
+  if (raw === undefined) {
+    return [];
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  const parsed: ParcelOrder[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    if (
+      !isCleanId(entry.parcelId) ||
+      !isCleanId(entry.definitionId) ||
+      typeof entry.label !== "string" ||
+      typeof entry.priceCents !== "number" ||
+      typeof entry.orderedAtGameMinute !== "number" ||
+      typeof entry.deliverAtGameMinute !== "number" ||
+      !isCleanId(entry.deliveryPlaceId) ||
+      !isCleanId(entry.deliveryViewId) ||
+      (entry.status !== "in_transit" && entry.status !== "delivered_at_door")
+    ) {
+      return null;
+    }
+    if (
+      entry.itemInstanceId !== undefined &&
+      !isCleanId(entry.itemInstanceId)
+    ) {
+      return null;
+    }
+
+    parsed.push({
+      parcelId: entry.parcelId,
+      definitionId: entry.definitionId,
+      label: entry.label,
+      priceCents: Math.max(0, Math.floor(entry.priceCents)),
+      orderedAtGameMinute: Math.max(0, Math.floor(entry.orderedAtGameMinute)),
+      deliverAtGameMinute: Math.max(0, Math.floor(entry.deliverAtGameMinute)),
+      deliveryPlaceId: entry.deliveryPlaceId,
+      deliveryViewId: entry.deliveryViewId,
+      status: entry.status,
+      ...(entry.itemInstanceId !== undefined
+        ? { itemInstanceId: entry.itemInstanceId }
+        : {}),
+    });
+  }
+
+  return parsed;
+}
+
 export function buildSaveStorageKey(slotId = DEFAULT_SAVE_SLOT_ID): string {
   if (!isValidSlotId(slotId)) {
     throw new Error(
@@ -199,6 +292,12 @@ export function createSaveDocument(
         definitionId: instance.definitionId,
         location: { ...instance.location },
       })),
+      energy: state.energy,
+      studyScore: state.studyScore,
+      shopStock: state.shopStock,
+      parcels: state.parcels.map((parcel) => ({ ...parcel })),
+      workedJobKeys: [...state.workedJobKeys],
+      nextItemSeq: state.nextItemSeq,
     },
   };
 }
@@ -267,7 +366,52 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
   }
 
   const itemInstances = parseItemInstances(raw.simulation.itemInstances);
-  if (!itemInstances) {
+  const shopStock = parseShopStock(raw.simulation.shopStock);
+  const parcels = parseParcels(raw.simulation.parcels);
+
+  if (!itemInstances || !shopStock || !parcels) {
+    return null;
+  }
+
+  const rawEnergy = raw.simulation.energy;
+  const energy =
+    rawEnergy === undefined
+      ? DEFAULT_STARTING_ENERGY
+      : typeof rawEnergy === "number" && Number.isFinite(rawEnergy)
+        ? Math.max(0, Math.min(100, Math.round(rawEnergy)))
+        : null;
+
+  const rawStudy = raw.simulation.studyScore;
+  const studyScore =
+    rawStudy === undefined
+      ? 0
+      : typeof rawStudy === "number" && Number.isFinite(rawStudy) && rawStudy >= 0
+        ? Math.floor(rawStudy)
+        : null;
+
+  const rawWorked = raw.simulation.workedJobKeys;
+  const workedJobKeys =
+    rawWorked === undefined
+      ? []
+      : Array.isArray(rawWorked) &&
+          rawWorked.every((key) => typeof key === "string")
+        ? (rawWorked as string[])
+        : null;
+
+  const rawSeq = raw.simulation.nextItemSeq;
+  const nextItemSeq =
+    rawSeq === undefined
+      ? 0
+      : typeof rawSeq === "number" && Number.isFinite(rawSeq) && rawSeq >= 0
+        ? Math.floor(rawSeq)
+        : null;
+
+  if (
+    energy === null ||
+    studyScore === null ||
+    workedJobKeys === null ||
+    nextItemSeq === null
+  ) {
     return null;
   }
 
@@ -287,6 +431,12 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       activePlaceId,
       activeViewId,
       itemInstances,
+      energy,
+      studyScore,
+      shopStock,
+      parcels,
+      workedJobKeys,
+      nextItemSeq,
     },
   };
 }
