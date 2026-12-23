@@ -1,6 +1,13 @@
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import type { WorldCatalog } from "../../world/contracts";
 import { WorldRegistry } from "../../world/registry";
+import { evaluatePlaceOpeningHours } from "../../world/schedule";
+import {
+  INITIAL_TRANSIT_CATALOG,
+  formatCurrencyCents,
+  getNextBusDepartures,
+  type TransitCatalog,
+} from "../../world/transit";
 import {
   advanceClockByGameMinutes,
   advanceClockByRealMs,
@@ -9,6 +16,7 @@ import {
   type WorldClockState,
 } from "../clock/worldClock";
 import {
+  DEFAULT_STARTING_CASH_CENTS,
   createSaveDocument,
   type SaveDocument,
 } from "../persistence/saveContracts";
@@ -23,20 +31,26 @@ export interface CanonicalSimulationState {
   readonly status: SimulationStatus;
   readonly revision: number;
   readonly clock: WorldClockState;
+  readonly cashCents: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;
+  readonly lastNotice: string | null;
 }
 
 export class SimulationEngine {
   private readonly worldRegistry: WorldRegistry;
+  private readonly transitCatalog: TransitCatalog;
   private state: CanonicalSimulationState;
 
   public constructor(
     startMinuteOfDay?: number,
     worldCatalog: WorldCatalog = INITIAL_WORLD_CATALOG,
+    transitCatalog: TransitCatalog = INITIAL_TRANSIT_CATALOG,
+    startingCashCents = DEFAULT_STARTING_CASH_CENTS,
   ) {
     this.worldRegistry = new WorldRegistry(worldCatalog);
+    this.transitCatalog = transitCatalog;
 
     const defaultPlace = this.worldRegistry.getPlace(
       this.worldRegistry.getTown().defaultPlaceId,
@@ -46,9 +60,11 @@ export class SimulationEngine {
       status: "starting",
       revision: 0,
       clock: createInitialClockState(startMinuteOfDay),
+      cashCents: Math.max(0, Math.floor(startingCashCents)),
       activePlaceId: defaultPlace?.placeId ?? null,
       activeViewId: defaultPlace?.defaultViewId ?? null,
       activeFocusId: null,
+      lastNotice: null,
     };
   }
 
@@ -68,9 +84,11 @@ export class SimulationEngine {
         paused: save.simulation.clock.paused,
         speedMultiplier: save.simulation.clock.speedMultiplier,
       },
+      cashCents: save.simulation.cashCents,
       activePlaceId: save.simulation.activePlaceId,
       activeViewId: save.simulation.activeViewId,
       activeFocusId: null,
+      lastNotice: null,
     });
 
     return [
@@ -93,14 +111,17 @@ export class SimulationEngine {
         hour: parts.hour,
         minute: parts.minute,
         minuteOfDay: parts.minuteOfDay,
+        totalGameMinutes: this.state.clock.totalGameMinutes,
         formattedTime: parts.formattedTime,
         formattedDay: parts.formattedDay,
         paused: this.state.clock.paused,
         speedMultiplier: this.state.clock.speedMultiplier,
       },
+      cashCents: this.state.cashCents,
       activePlaceId: this.state.activePlaceId,
       activeViewId: this.state.activeViewId,
       activeFocusId: this.state.activeFocusId,
+      lastNotice: this.state.lastNotice,
     };
   }
 
@@ -213,7 +234,21 @@ export class SimulationEngine {
           return [];
         }
 
-        const travelMinutes = command.travelMinutes ?? 0;
+        const travelMinutes = Math.max(0, Math.floor(command.travelMinutes ?? 0));
+        const arrivalMinutes =
+          this.state.clock.totalGameMinutes + travelMinutes;
+        const access = evaluatePlaceOpeningHours(targetPlace, arrivalMinutes);
+
+        if (!access.isOpen) {
+          this.commit({ lastNotice: access.reason });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
         const clockResult =
           travelMinutes > 0
             ? advanceClockByGameMinutes(this.state.clock, travelMinutes)
@@ -228,6 +263,83 @@ export class SimulationEngine {
           activePlaceId: targetPlace.placeId,
           activeViewId: targetView.viewId,
           activeFocusId: null,
+          lastNotice: null,
+        });
+
+        return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "take_bus": {
+        if (!this.state.activePlaceId) {
+          return [];
+        }
+
+        const departures = getNextBusDepartures(
+          this.transitCatalog,
+          this.state.activePlaceId,
+          this.state.clock.totalGameMinutes,
+        );
+        const quote = departures.find(
+          (candidate) =>
+            candidate.lineId === command.lineId &&
+            candidate.toStopId === command.toStopId,
+        );
+
+        if (!quote) {
+          this.commit({
+            lastNotice: "No scheduled bus departure is available right now.",
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        if (this.state.cashCents < quote.fareCents) {
+          this.commit({
+            lastNotice: `Insufficient funds for bus fare (${formatCurrencyCents(quote.fareCents)}).`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const destPlace = this.worldRegistry.getPlace(quote.toPlaceId);
+        if (!destPlace) {
+          return [];
+        }
+
+        const arrivalMinutes =
+          this.state.clock.totalGameMinutes + quote.totalMinutes;
+        const access = evaluatePlaceOpeningHours(destPlace, arrivalMinutes);
+
+        if (!access.isOpen) {
+          this.commit({ lastNotice: access.reason });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const clockResult = advanceClockByGameMinutes(
+          this.state.clock,
+          quote.totalMinutes,
+        );
+
+        this.commit({
+          clock: clockResult.state,
+          cashCents: this.state.cashCents - quote.fareCents,
+          activePlaceId: quote.toPlaceId,
+          activeViewId: quote.toViewId,
+          activeFocusId: null,
+          lastNotice: `Rode ${quote.lineLabel} to ${quote.toStopLabel} (${formatCurrencyCents(quote.fareCents)}).`,
         });
 
         return this.buildClockEvents(clockResult.dayRolledOver);
@@ -256,6 +368,7 @@ export class SimulationEngine {
         this.commit({
           activeViewId: targetView.viewId,
           activeFocusId: null,
+          lastNotice: null,
         });
 
         return [
@@ -286,6 +399,7 @@ export class SimulationEngine {
         this.commit({
           activeViewId: focusTarget.parentViewId,
           activeFocusId: focusTarget.focusId,
+          lastNotice: null,
         });
 
         return [
@@ -301,7 +415,7 @@ export class SimulationEngine {
           return [];
         }
 
-        this.commit({ activeFocusId: null });
+        this.commit({ activeFocusId: null, lastNotice: null });
         return [
           {
             type: "hud_projection_updated",

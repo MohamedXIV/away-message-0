@@ -16,6 +16,11 @@ export type SimulationCommand =
       readonly viewId?: string;
       readonly travelMinutes?: number;
     }
+  | {
+      readonly type: "take_bus";
+      readonly lineId: string;
+      readonly toStopId: string;
+    }
   | { readonly type: "switch_view"; readonly viewId: string }
   | { readonly type: "enter_focus"; readonly focusId: string }
   | { readonly type: "exit_focus" };

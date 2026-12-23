@@ -23,6 +23,12 @@ import {
   INITIAL_WORLD_CATALOG,
 } from "../world/catalog/initialWorldCatalog";
 import { WorldRegistry } from "../world/registry";
+import { evaluatePlaceOpeningHours } from "../world/schedule";
+import {
+  INITIAL_TRANSIT_CATALOG,
+  formatCurrencyCents,
+  getNextBusDepartures,
+} from "../world/transit";
 
 import "./app.css";
 
@@ -86,6 +92,18 @@ export function App() {
         : null,
     [activePlace, hud?.activeFocusId],
   );
+
+  const busDepartures = useMemo(() => {
+    if (!hud?.activePlaceId) {
+      return [];
+    }
+
+    return getNextBusDepartures(
+      INITIAL_TRANSIT_CATALOG,
+      hud.activePlaceId,
+      hud.clock.totalGameMinutes,
+    );
+  }, [hud?.activePlaceId, hud?.clock.totalGameMinutes]);
 
   const presentationViewId =
     hud?.activeFocusId ?? hud?.activeViewId ?? activePlace?.defaultViewId;
@@ -187,6 +205,9 @@ export function App() {
             <div className="clock-bar__readout">
               <span className="clock-bar__day">{hud.clock.formattedDay}</span>
               <span className="clock-bar__time">{hud.clock.formattedTime}</span>
+              <span className="clock-bar__cash">
+                {formatCurrencyCents(hud.cashCents)}
+              </span>
             </div>
             <div className="clock-bar__controls">
               <button
@@ -214,30 +235,38 @@ export function App() {
           </div>
         )}
 
-        {activePlace && (
+        {activePlace && hud && (
           <div className="nav-bar" aria-label="Town and view navigation">
             <div className="nav-bar__group">
               <span className="nav-bar__label">Places</span>
-              {places.map((place) => (
-                <button
-                  key={place.placeId}
-                  type="button"
-                  className={
-                    place.placeId === activePlace.placeId
-                      ? "clock-button clock-button--active"
-                      : "clock-button"
-                  }
-                  onClick={() =>
-                    simulationRef.current?.travelToPlace(
-                      place.placeId,
-                      place.defaultViewId,
-                      place.placeId === activePlace.placeId ? 0 : 5,
-                    )
-                  }
-                >
-                  {place.displayName}
-                </button>
-              ))}
+              {places.map((place) => {
+                const access = evaluatePlaceOpeningHours(
+                  place,
+                  hud.clock.totalGameMinutes,
+                );
+                return (
+                  <button
+                    key={place.placeId}
+                    type="button"
+                    className={
+                      place.placeId === activePlace.placeId
+                        ? "clock-button clock-button--active"
+                        : "clock-button"
+                    }
+                    onClick={() =>
+                      simulationRef.current?.travelToPlace(
+                        place.placeId,
+                        place.defaultViewId,
+                        place.placeId === activePlace.placeId ? 0 : 5,
+                      )
+                    }
+                  >
+                    {access.isOpen
+                      ? place.displayName
+                      : `${place.displayName} (Closed)`}
+                  </button>
+                );
+              })}
             </div>
             <div className="nav-bar__group">
               <span className="nav-bar__label">Views</span>
@@ -246,7 +275,7 @@ export function App() {
                   key={view.viewId}
                   type="button"
                   className={
-                    view.viewId === hud?.activeViewId && !activeFocus
+                    view.viewId === hud.activeViewId && !activeFocus
                       ? "clock-button clock-button--active"
                       : "clock-button"
                   }
@@ -268,6 +297,26 @@ export function App() {
           </div>
         )}
 
+        {busDepartures.length > 0 && (
+          <div className="transit-bar" aria-label="Bus transit departures">
+            <span className="nav-bar__label">Bus Transit</span>
+            <div className="nav-bar__group">
+              {busDepartures.map((quote) => (
+                <button
+                  key={`${quote.lineId}_${quote.toStopId}`}
+                  type="button"
+                  className="clock-button"
+                  onClick={() =>
+                    simulationRef.current?.takeBus(quote.lineId, quote.toStopId)
+                  }
+                >
+                  {`${quote.lineLabel} -> ${quote.toStopLabel} (${quote.departureFormatted}, ${formatCurrencyCents(quote.fareCents)})`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <BabylonViewport
           mode={DEFAULT_PRESENTATION_MODE}
           assets={INITIAL_WORLD_ASSET_HINTS}
@@ -280,11 +329,13 @@ export function App() {
         <p className="runtime-card__caption">
           {snapshot.errorMessage
             ? snapshot.errorMessage
-            : activeFocus
-              ? `Focused on ${activeFocus.label}.`
-              : activePlace
-                ? `${activePlace.summary} Click highlighted hotspots or use the navigation bar to move between views and places.`
-                : "Empty scene by design."}
+            : hud?.lastNotice
+              ? hud.lastNotice
+              : activeFocus
+                ? `Focused on ${activeFocus.label}.`
+                : activePlace
+                  ? `${activePlace.summary} Click highlighted hotspots or use the navigation bar to move between views and places.`
+                  : "Empty scene by design."}
         </p>
       </section>
 

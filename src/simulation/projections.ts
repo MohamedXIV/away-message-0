@@ -11,6 +11,7 @@ export interface ClockProjection {
   readonly hour: number;
   readonly minute: number;
   readonly minuteOfDay: number;
+  readonly totalGameMinutes: number;
   readonly formattedTime: string;
   readonly formattedDay: string;
   readonly paused: boolean;
@@ -21,9 +22,11 @@ export interface HudProjection {
   readonly revision: number;
   readonly simulationStatus: SimulationStatus;
   readonly clock: ClockProjection;
+  readonly cashCents: number;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;
+  readonly lastNotice: string | null;
 }
 
 export interface PlaceFocusProjection {

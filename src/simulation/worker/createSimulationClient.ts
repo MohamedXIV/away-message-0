@@ -5,6 +5,7 @@ import {
   getClockParts,
   type ClockSpeedMultiplier,
 } from "../clock/worldClock";
+import { DEFAULT_STARTING_CASH_CENTS } from "../persistence/saveContracts";
 import type { HudProjection } from "../projections";
 import type {
   SimulationCommand,
@@ -29,6 +30,7 @@ export interface SimulationClient {
     viewId?: string,
     travelMinutes?: number,
   ) => void;
+  takeBus: (lineId: string, toStopId: string) => void;
   switchView: (viewId: string) => void;
   enterFocus: (focusId: string) => void;
   exitFocus: () => void;
@@ -50,14 +52,17 @@ function createInitialHudProjection(): HudProjection {
       hour: parts.hour,
       minute: parts.minute,
       minuteOfDay: parts.minuteOfDay,
+      totalGameMinutes: initialClock.totalGameMinutes,
       formattedTime: parts.formattedTime,
       formattedDay: parts.formattedDay,
       paused: initialClock.paused,
       speedMultiplier: initialClock.speedMultiplier,
     },
+    cashCents: DEFAULT_STARTING_CASH_CENTS,
     activePlaceId: defaultPlace?.placeId ?? null,
     activeViewId: defaultPlace?.defaultViewId ?? null,
     activeFocusId: null,
+    lastNotice: null,
   };
 }
 
@@ -191,6 +196,13 @@ export function createSimulationClient(): SimulationClient {
         placeId,
         viewId,
         travelMinutes,
+      });
+    },
+    takeBus: (lineId, toStopId) => {
+      sendCommand({
+        type: "take_bus",
+        lineId,
+        toStopId,
       });
     },
     switchView: (viewId) => {
