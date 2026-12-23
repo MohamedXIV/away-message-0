@@ -219,6 +219,12 @@ export function App() {
               <span className="clock-bar__cash">
                 {formatCurrencyCents(hud.cashCents)}
               </span>
+              <span className="clock-bar__stat">
+                {`Energy ${hud.activities.energy}%`}
+              </span>
+              <span className="clock-bar__stat">
+                {`Study ${hud.activities.studyScore}`}
+              </span>
             </div>
             <div className="clock-bar__controls">
               <button
@@ -325,6 +331,99 @@ export function App() {
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {hud && activePlace && (
+          <div className="activity-bar" aria-label="Activities, shops, and work">
+            {hud.activities.activities.length > 0 && (
+              <div className="inventory-group">
+                <span className="nav-bar__label">Activities</span>
+                <div className="nav-bar__group">
+                  {hud.activities.activities.map((activity) => (
+                    <button
+                      key={activity.activityId}
+                      type="button"
+                      className="clock-button"
+                      onClick={() =>
+                        simulationRef.current?.performActivity(
+                          activity.activityId,
+                        )
+                      }
+                    >
+                      {`${activity.displayName} (${activity.durationMinutes}m)`}
+                    </button>
+                  ))}
+                  {activePlace.placeId === "place_home" && (
+                    <button
+                      type="button"
+                      className="clock-button"
+                      onClick={() =>
+                        simulationRef.current?.orderParcel(
+                          "item_def_spiral_notebook",
+                        )
+                      }
+                    >
+                      Order Notebook Parcel ($5.50)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {hud.activities.shops.map((shop) => (
+              <div key={shop.shopId} className="inventory-group">
+                <span className="nav-bar__label">
+                  {shop.isOpen ? shop.displayName : `${shop.displayName} (Closed)`}
+                </span>
+                <div className="nav-bar__group">
+                  {shop.items.map((item) => (
+                    <button
+                      key={item.definitionId}
+                      type="button"
+                      className="clock-button"
+                      disabled={!shop.isOpen || item.remainingStock <= 0}
+                      onClick={() =>
+                        simulationRef.current?.buyShopItem(
+                          shop.shopId,
+                          item.definitionId,
+                        )
+                      }
+                    >
+                      {`Buy ${item.displayName} (${formatCurrencyCents(item.priceCents)}, x${item.remainingStock})`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {hud.activities.jobs.length > 0 && (
+              <div className="inventory-group">
+                <span className="nav-bar__label">Part-Time Job</span>
+                <div className="nav-bar__group">
+                  {hud.activities.jobs.map((job) => (
+                    <button
+                      key={job.jobId}
+                      type="button"
+                      className="clock-button"
+                      disabled={!job.canWorkNow}
+                      title={job.availabilityNote ?? undefined}
+                      onClick={() => simulationRef.current?.workShift(job.jobId)}
+                    >
+                      {job.canWorkNow
+                        ? `${job.displayName} (${formatCurrencyCents(job.payCents)}, ${job.durationMinutes}m)`
+                        : `${job.displayName} (${job.availabilityNote})`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {hud.activities.inTransitParcelCount > 0 && (
+              <span className="inventory-empty">
+                {`Parcels in transit: ${hud.activities.inTransitParcelCount} (ETA ${hud.activities.nextParcelEtaMinutes ?? 0}m)`}
+              </span>
+            )}
           </div>
         )}
 

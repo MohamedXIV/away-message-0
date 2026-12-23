@@ -37,6 +37,23 @@ export type SimulationCommand =
       readonly type: "dispose_item";
       readonly itemInstanceId: string;
       readonly disposition: TerminalDisposition;
+    }
+  | {
+      readonly type: "buy_shop_item";
+      readonly shopId: string;
+      readonly definitionId: string;
+    }
+  | {
+      readonly type: "order_parcel";
+      readonly definitionId: string;
+    }
+  | {
+      readonly type: "work_shift";
+      readonly jobId: string;
+    }
+  | {
+      readonly type: "perform_activity";
+      readonly activityId: string;
     };
 
 export type SimulationQuery =

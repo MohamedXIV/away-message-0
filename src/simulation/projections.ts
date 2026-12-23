@@ -45,6 +45,48 @@ export interface InventoryProjection {
   readonly disposedCount: number;
 }
 
+export interface ProjectedShopItem {
+  readonly definitionId: string;
+  readonly displayName: string;
+  readonly priceCents: number;
+  readonly remainingStock: number;
+}
+
+export interface ProjectedShopSummary {
+  readonly shopId: string;
+  readonly displayName: string;
+  readonly isOpen: boolean;
+  readonly items: readonly ProjectedShopItem[];
+}
+
+export interface ProjectedJobSummary {
+  readonly jobId: string;
+  readonly displayName: string;
+  readonly durationMinutes: number;
+  readonly payCents: number;
+  readonly energyCost: number;
+  readonly canWorkNow: boolean;
+  readonly availabilityNote: string | null;
+}
+
+export interface ProjectedActivitySummary {
+  readonly activityId: string;
+  readonly displayName: string;
+  readonly durationMinutes: number;
+  readonly energyDelta: number;
+  readonly studyProgressDelta: number;
+}
+
+export interface ActivitiesProjection {
+  readonly energy: number;
+  readonly studyScore: number;
+  readonly shops: readonly ProjectedShopSummary[];
+  readonly jobs: readonly ProjectedJobSummary[];
+  readonly activities: readonly ProjectedActivitySummary[];
+  readonly inTransitParcelCount: number;
+  readonly nextParcelEtaMinutes: number | null;
+}
+
 export interface HudProjection {
   readonly revision: number;
   readonly simulationStatus: SimulationStatus;
@@ -55,6 +97,7 @@ export interface HudProjection {
   readonly activeFocusId: string | null;
   readonly lastNotice: string | null;
   readonly inventory: InventoryProjection;
+  readonly activities: ActivitiesProjection;
 }
 
 export interface PlaceFocusProjection {

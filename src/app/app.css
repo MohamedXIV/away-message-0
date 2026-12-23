@@ -132,6 +132,7 @@ select {
 .clock-bar,
 .nav-bar,
 .transit-bar,
+.activity-bar,
 .inventory-bar {
   display: flex;
   flex-wrap: wrap;
@@ -150,6 +151,12 @@ select {
 .transit-bar {
   justify-content: flex-start;
   background: #141820;
+}
+
+.activity-bar {
+  justify-content: flex-start;
+  gap: 16px;
+  background: #151922;
 }
 
 .inventory-bar {
@@ -215,6 +222,7 @@ select {
 
 .clock-bar__readout {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 12px;
 }
@@ -239,6 +247,13 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.clock-bar__stat {
+  color: #b4b7c7;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .clock-bar__controls {
   display: flex;
   align-items: center;
@@ -256,8 +271,13 @@ select {
   cursor: pointer;
 }
 
-.clock-button:hover {
+.clock-button:hover:not(:disabled) {
   border-color: #5a5d6e;
+}
+
+.clock-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .clock-button--active {
@@ -310,6 +330,7 @@ select {
   .clock-bar,
   .nav-bar,
   .transit-bar,
+  .activity-bar,
   .inventory-bar {
     flex-direction: column;
     align-items: flex-start;
