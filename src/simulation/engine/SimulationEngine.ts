@@ -1,3 +1,13 @@
+import type { ItemCatalog, ItemInstance } from "../../items/contracts";
+import {
+  INITIAL_ITEM_CATALOG,
+  createInitialItemInstances,
+} from "../../items/initialItemCatalog";
+import {
+  buildInventoryProjection,
+  disposeItemInstance,
+  moveItemInstance,
+} from "../../items/inventory";
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import type { WorldCatalog } from "../../world/contracts";
 import { WorldRegistry } from "../../world/registry";
@@ -36,11 +46,13 @@ export interface CanonicalSimulationState {
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;
   readonly lastNotice: string | null;
+  readonly itemInstances: readonly ItemInstance[];
 }
 
 export class SimulationEngine {
   private readonly worldRegistry: WorldRegistry;
   private readonly transitCatalog: TransitCatalog;
+  private readonly itemCatalog: ItemCatalog;
   private state: CanonicalSimulationState;
 
   public constructor(
@@ -48,9 +60,11 @@ export class SimulationEngine {
     worldCatalog: WorldCatalog = INITIAL_WORLD_CATALOG,
     transitCatalog: TransitCatalog = INITIAL_TRANSIT_CATALOG,
     startingCashCents = DEFAULT_STARTING_CASH_CENTS,
+    itemCatalog: ItemCatalog = INITIAL_ITEM_CATALOG,
   ) {
     this.worldRegistry = new WorldRegistry(worldCatalog);
     this.transitCatalog = transitCatalog;
+    this.itemCatalog = itemCatalog;
 
     const defaultPlace = this.worldRegistry.getPlace(
       this.worldRegistry.getTown().defaultPlaceId,
@@ -65,6 +79,7 @@ export class SimulationEngine {
       activeViewId: defaultPlace?.defaultViewId ?? null,
       activeFocusId: null,
       lastNotice: null,
+      itemInstances: createInitialItemInstances(itemCatalog),
     };
   }
 
@@ -89,6 +104,9 @@ export class SimulationEngine {
       activeViewId: save.simulation.activeViewId,
       activeFocusId: null,
       lastNotice: null,
+      itemInstances:
+        save.simulation.itemInstances ??
+        createInitialItemInstances(this.itemCatalog),
     });
 
     return [
@@ -122,6 +140,11 @@ export class SimulationEngine {
       activeViewId: this.state.activeViewId,
       activeFocusId: this.state.activeFocusId,
       lastNotice: this.state.lastNotice,
+      inventory: buildInventoryProjection(
+        this.state.itemInstances,
+        this.itemCatalog,
+        this.state.activePlaceId,
+      ),
     };
   }
 
@@ -416,6 +439,60 @@ export class SimulationEngine {
         }
 
         this.commit({ activeFocusId: null, lastNotice: null });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "move_item": {
+        const result = moveItemInstance(
+          this.state.itemInstances,
+          command.itemInstanceId,
+          command.destination,
+          this.state.activePlaceId,
+          this.itemCatalog,
+          this.worldRegistry,
+        );
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason });
+        } else {
+          this.commit({
+            itemInstances: result.instances,
+            lastNotice: result.notice,
+          });
+        }
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "dispose_item": {
+        const result = disposeItemInstance(
+          this.state.itemInstances,
+          command.itemInstanceId,
+          command.disposition,
+          this.state.clock.totalGameMinutes,
+          this.state.activePlaceId,
+          this.itemCatalog,
+        );
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason });
+        } else {
+          this.commit({
+            itemInstances: result.instances,
+            lastNotice: result.notice,
+          });
+        }
+
         return [
           {
             type: "hud_projection_updated",

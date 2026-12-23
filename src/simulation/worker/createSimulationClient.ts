@@ -1,3 +1,12 @@
+import type {
+  ItemLocation,
+  TerminalDisposition,
+} from "../../items/contracts";
+import {
+  INITIAL_ITEM_CATALOG,
+  createInitialItemInstances,
+} from "../../items/initialItemCatalog";
+import { buildInventoryProjection } from "../../items/inventory";
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import { WorldRegistry } from "../../world/registry";
 import {
@@ -34,6 +43,11 @@ export interface SimulationClient {
   switchView: (viewId: string) => void;
   enterFocus: (focusId: string) => void;
   exitFocus: () => void;
+  moveItem: (itemInstanceId: string, destination: ItemLocation) => void;
+  disposeItem: (
+    itemInstanceId: string,
+    disposition: TerminalDisposition,
+  ) => void;
   dispose: () => void;
 }
 
@@ -42,6 +56,7 @@ function createInitialHudProjection(): HudProjection {
   const parts = getClockParts(initialClock.totalGameMinutes);
   const registry = new WorldRegistry(INITIAL_WORLD_CATALOG);
   const defaultPlace = registry.getPlace(registry.getTown().defaultPlaceId);
+  const activePlaceId = defaultPlace?.placeId ?? null;
 
   return {
     revision: 0,
@@ -59,10 +74,15 @@ function createInitialHudProjection(): HudProjection {
       speedMultiplier: initialClock.speedMultiplier,
     },
     cashCents: DEFAULT_STARTING_CASH_CENTS,
-    activePlaceId: defaultPlace?.placeId ?? null,
+    activePlaceId,
     activeViewId: defaultPlace?.defaultViewId ?? null,
     activeFocusId: null,
     lastNotice: null,
+    inventory: buildInventoryProjection(
+      createInitialItemInstances(),
+      INITIAL_ITEM_CATALOG,
+      activePlaceId,
+    ),
   };
 }
 
@@ -213,6 +233,20 @@ export function createSimulationClient(): SimulationClient {
     },
     exitFocus: () => {
       sendCommand({ type: "exit_focus" });
+    },
+    moveItem: (itemInstanceId, destination) => {
+      sendCommand({
+        type: "move_item",
+        itemInstanceId,
+        destination,
+      });
+    },
+    disposeItem: (itemInstanceId, disposition) => {
+      sendCommand({
+        type: "dispose_item",
+        itemInstanceId,
+        disposition,
+      });
     },
     dispose: () => {
       if (disposed) {

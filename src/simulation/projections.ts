@@ -1,4 +1,8 @@
 import type {
+  ContainerOwnerKind,
+  ItemCategory,
+} from "../items/contracts";
+import type {
   ClockSpeedMultiplier,
   Weekday,
 } from "./clock/worldClock";
@@ -18,6 +22,29 @@ export interface ClockProjection {
   readonly speedMultiplier: ClockSpeedMultiplier;
 }
 
+export interface ProjectedItemSummary {
+  readonly instanceId: string;
+  readonly definitionId: string;
+  readonly displayName: string;
+  readonly category: ItemCategory;
+  readonly consumable: boolean;
+}
+
+export interface ProjectedContainerSummary {
+  readonly containerId: string;
+  readonly displayName: string;
+  readonly ownerKind: ContainerOwnerKind;
+  readonly maxItems: number;
+  readonly items: readonly ProjectedItemSummary[];
+}
+
+export interface InventoryProjection {
+  readonly carriedItems: readonly ProjectedItemSummary[];
+  readonly placeItems: readonly ProjectedItemSummary[];
+  readonly accessibleContainers: readonly ProjectedContainerSummary[];
+  readonly disposedCount: number;
+}
+
 export interface HudProjection {
   readonly revision: number;
   readonly simulationStatus: SimulationStatus;
@@ -27,6 +54,7 @@ export interface HudProjection {
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;
   readonly lastNotice: string | null;
+  readonly inventory: InventoryProjection;
 }
 
 export interface PlaceFocusProjection {

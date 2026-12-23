@@ -131,7 +131,8 @@ select {
 
 .clock-bar,
 .nav-bar,
-.transit-bar {
+.transit-bar,
+.inventory-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -149,6 +150,51 @@ select {
 .transit-bar {
   justify-content: flex-start;
   background: #141820;
+}
+
+.inventory-bar {
+  justify-content: flex-start;
+  gap: 16px;
+  background: #13161d;
+}
+
+.inventory-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inventory-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #353845;
+  border-radius: 8px;
+  background: #1c1f29;
+  color: #e2dfd9;
+  font-size: 0.74rem;
+}
+
+.inventory-action {
+  padding: 2px 6px;
+  border: 1px solid #494d5e;
+  border-radius: 6px;
+  background: #282c3a;
+  color: #c69b78;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inventory-action:hover {
+  border-color: #c69b78;
+}
+
+.inventory-empty {
+  color: #777780;
+  font-size: 0.74rem;
 }
 
 .nav-bar__group {
@@ -263,7 +309,8 @@ select {
 
   .clock-bar,
   .nav-bar,
-  .transit-bar {
+  .transit-bar,
+  .inventory-bar {
     flex-direction: column;
     align-items: flex-start;
     padding: 12px 18px;
