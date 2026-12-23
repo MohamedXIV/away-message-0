@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
@@ -7,6 +7,15 @@ import {
   type WorldHostSnapshot,
   type WorldHostStatus,
 } from "../presentation/babylon/createWorldRuntime";
+import {
+  CLOCK_SPEED_OPTIONS,
+  type ClockSpeedMultiplier,
+} from "../simulation/clock/worldClock";
+import type { HudProjection } from "../simulation/projections";
+import {
+  createSimulationClient,
+  type SimulationClient,
+} from "../simulation/worker/createSimulationClient";
 
 import "./app.css";
 
@@ -29,11 +38,41 @@ const STATUS_LABELS: Readonly<Record<WorldHostStatus, string>> = {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
+  const [hud, setHud] = useState<HudProjection | null>(null);
+  const simulationRef = useRef<SimulationClient | null>(null);
+
+  useEffect(() => {
+    const client = createSimulationClient();
+    simulationRef.current = client;
+
+    const unsubscribe = client.subscribeHud((projection) => {
+      setHud(projection);
+    });
+    client.start();
+
+    return () => {
+      unsubscribe();
+      client.dispose();
+      simulationRef.current = null;
+    };
+  }, []);
 
   const statusClassName =
     snapshot.status === "error"
       ? "runtime-status runtime-status--error"
       : "runtime-status";
+
+  const handleTogglePause = (): void => {
+    if (!hud) {
+      return;
+    }
+
+    simulationRef.current?.setClockPaused(!hud.clock.paused);
+  };
+
+  const handleSelectSpeed = (speed: ClockSpeedMultiplier): void => {
+    simulationRef.current?.setClockSpeed(speed);
+  };
 
   return (
     <main className="app-shell">
@@ -60,6 +99,38 @@ export function App() {
             </span>
           </div>
         </div>
+
+        {hud && (
+          <div className="clock-bar" aria-label="World simulation clock">
+            <div className="clock-bar__readout">
+              <span className="clock-bar__day">{hud.clock.formattedDay}</span>
+              <span className="clock-bar__time">{hud.clock.formattedTime}</span>
+            </div>
+            <div className="clock-bar__controls">
+              <button
+                type="button"
+                className="clock-button"
+                onClick={handleTogglePause}
+              >
+                {hud.clock.paused ? "Resume" : "Pause"}
+              </button>
+              {CLOCK_SPEED_OPTIONS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  className={
+                    hud.clock.speedMultiplier === speed
+                      ? "clock-button clock-button--active"
+                      : "clock-button"
+                  }
+                  onClick={() => handleSelectSpeed(speed)}
+                >
+                  {speed}x
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <BabylonViewport
           mode={DEFAULT_PRESENTATION_MODE}

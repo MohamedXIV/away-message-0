@@ -129,6 +129,62 @@ select {
   background: #331c1e;
 }
 
+.clock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid #30313a;
+  background: #13151b;
+}
+
+.clock-bar__readout {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.clock-bar__day {
+  color: #d6d3ce;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.clock-bar__time {
+  color: #c69b78;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-bar__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clock-button {
+  padding: 5px 10px;
+  border: 1px solid #3c3e4a;
+  border-radius: 8px;
+  color: #d6d3ce;
+  background: #20222b;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clock-button:hover {
+  border-color: #5a5d6e;
+}
+
+.clock-button--active {
+  border-color: #c69b78;
+  color: #f2eee8;
+  background: #322820;
+}
+
 .world-viewport {
   min-height: 420px;
   background: #171c26;
@@ -168,6 +224,12 @@ select {
 
   .runtime-card__header {
     padding: 18px;
+  }
+
+  .clock-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 18px;
   }
 
   .world-viewport,

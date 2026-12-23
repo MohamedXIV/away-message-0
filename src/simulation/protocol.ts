@@ -1,0 +1,57 @@
+import type { ClockSpeedMultiplier, Weekday } from "./clock/worldClock";
+import type { HudProjection, PlaceFocusProjection } from "./projections";
+
+export type SimulationCommand =
+  | { readonly type: "start_simulation" }
+  | { readonly type: "stop_simulation" }
+  | { readonly type: "set_clock_paused"; readonly paused: boolean }
+  | {
+      readonly type: "set_clock_speed";
+      readonly speedMultiplier: ClockSpeedMultiplier;
+    }
+  | { readonly type: "advance_clock_minutes"; readonly minutes: number };
+
+export type SimulationQuery =
+  | { readonly type: "get_hud_projection" }
+  | { readonly type: "get_place_focus_projection" };
+
+export type SimulationEvent =
+  | {
+      readonly type: "hud_projection_updated";
+      readonly projection: HudProjection;
+    }
+  | {
+      readonly type: "day_rolled_over";
+      readonly dayNumber: number;
+      readonly weekday: Weekday;
+    };
+
+export type WorkerRequestMessage =
+  | {
+      readonly kind: "command";
+      readonly requestId: string;
+      readonly command: SimulationCommand;
+    }
+  | {
+      readonly kind: "query";
+      readonly requestId: string;
+      readonly query: SimulationQuery;
+    };
+
+export type WorkerResponseMessage =
+  | {
+      readonly kind: "ack";
+      readonly requestId: string;
+      readonly ok: boolean;
+      readonly errorMessage?: string;
+    }
+  | {
+      readonly kind: "query_result";
+      readonly requestId: string;
+      readonly queryType: SimulationQuery["type"];
+      readonly payload: HudProjection | PlaceFocusProjection;
+    }
+  | {
+      readonly kind: "event";
+      readonly event: SimulationEvent;
+    };
