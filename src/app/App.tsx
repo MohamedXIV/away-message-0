@@ -13,6 +13,9 @@ import "./app.css";
 const INITIAL_SNAPSHOT: WorldHostSnapshot = {
   status: "initializing",
   activeMode: DEFAULT_PRESENTATION_MODE,
+  activePlaceId: null,
+  activeViewId: null,
+  inputBlocked: false,
   viewport: { width: 0, height: 0 },
   errorMessage: null,
 };

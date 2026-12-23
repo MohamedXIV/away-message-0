@@ -32,6 +32,9 @@ export interface ViewportDimensions {
 export interface WorldHostSnapshot {
   readonly status: WorldHostStatus;
   readonly activeMode: PresentationMode;
+  readonly activePlaceId: string | null;
+  readonly activeViewId: string | null;
+  readonly inputBlocked: boolean;
   readonly viewport: ViewportDimensions;
   readonly errorMessage: string | null;
 }
@@ -42,14 +45,14 @@ export interface WorldHostConfig {
   readonly adaptToDeviceRatio?: boolean;
 }
 
-export type WorldHostListener = (snapshot: WorldHostSnapshot) => void;
+export type AssetKind = "backdrop" | "prop" | "portrait";
 
-export interface WorldHostHandle {
-  getSnapshot: () => WorldHostSnapshot;
-  subscribe: (listener: WorldHostListener) => () => void;
-  setPresentationMode: (mode: PresentationMode) => void;
-  resize: () => void;
-  dispose: () => void;
+export interface AssetManifestEntry {
+  readonly assetId: string;
+  readonly kind: AssetKind;
+  readonly url?: string;
+  readonly label?: string;
+  readonly accentHex?: string;
 }
 
 export interface NormalizedRect {
@@ -95,6 +98,24 @@ export interface WorldInteractionEvent {
   readonly placeId: string | null;
   readonly viewId: string | null;
   readonly hotspotId: string | null;
+  readonly targetId: string | null;
   readonly clientX: number;
   readonly clientY: number;
+}
+
+export type WorldHostListener = (snapshot: WorldHostSnapshot) => void;
+export type WorldInteractionListener = (event: WorldInteractionEvent) => void;
+
+export interface WorldHostHandle {
+  getSnapshot: () => WorldHostSnapshot;
+  subscribe: (listener: WorldHostListener) => () => void;
+  subscribeInteractions: (listener: WorldInteractionListener) => () => void;
+  registerAssets: (entries: readonly AssetManifestEntry[]) => void;
+  setPresentationMode: (mode: PresentationMode) => void;
+  loadPlace: (place: PlacePresentationDescriptor, viewId?: string) => void;
+  setView: (viewId: string) => void;
+  clearPlace: () => void;
+  setInputBlocked: (blocked: boolean) => void;
+  resize: () => void;
+  dispose: () => void;
 }

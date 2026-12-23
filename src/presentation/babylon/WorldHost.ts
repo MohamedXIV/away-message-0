@@ -9,15 +9,21 @@ import {
   Vector3,
 } from "@babylonjs/core";
 
+import { AssetResolver } from "./assetResolver";
 import {
   DEFAULT_PRESENTATION_MODE,
+  type AssetManifestEntry,
+  type PlacePresentationDescriptor,
   type PresentationMode,
   type ViewportDimensions,
   type WorldHostConfig,
   type WorldHostHandle,
   type WorldHostListener,
   type WorldHostSnapshot,
+  type WorldInteractionListener,
 } from "./contracts";
+import { WorldInputRouter } from "./inputRouter";
+import { PlaceStage } from "./placeStage";
 
 const CLEAR_COLOR = new Color4(0.035, 0.04, 0.055, 1);
 const DEFAULT_ORTHO_HALF_HEIGHT = 5;
@@ -30,14 +36,17 @@ function readViewportDimensions(canvas: HTMLCanvasElement): ViewportDimensions {
   return { width, height };
 }
 
+function getAspectRatio(viewport: ViewportDimensions): number {
+  return viewport.width > 0 && viewport.height > 0
+    ? viewport.width / viewport.height
+    : FALLBACK_ASPECT_RATIO;
+}
+
 function applyOrthographicBounds(
   camera: Camera,
   viewport: ViewportDimensions,
 ): void {
-  const aspectRatio =
-    viewport.width > 0 && viewport.height > 0
-      ? viewport.width / viewport.height
-      : FALLBACK_ASPECT_RATIO;
+  const aspectRatio = getAspectRatio(viewport);
   const halfHeight = DEFAULT_ORTHO_HALF_HEIGHT;
   const halfWidth = halfHeight * aspectRatio;
 
@@ -112,9 +121,12 @@ function createCameraForMode(
 export class WorldHost implements WorldHostHandle {
   private readonly canvas: HTMLCanvasElement;
   private readonly listeners = new Set<WorldHostListener>();
+  private readonly assetResolver = new AssetResolver();
   private engine: Engine | null = null;
   private scene: Scene | null = null;
   private activeCamera: Camera | null = null;
+  private placeStage: PlaceStage | null = null;
+  private inputRouter: WorldInputRouter | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private disposed = false;
   private snapshot: WorldHostSnapshot;
@@ -140,6 +152,9 @@ export class WorldHost implements WorldHostHandle {
     this.snapshot = {
       status: "initializing",
       activeMode: initialMode,
+      activePlaceId: null,
+      activeViewId: null,
+      inputBlocked: false,
       viewport: initialViewport,
       errorMessage: null,
     };
@@ -163,9 +178,16 @@ export class WorldHost implements WorldHostHandle {
       const camera = createCameraForMode(initialMode, scene, initialViewport);
       scene.activeCamera = camera;
 
+      const placeStage = new PlaceStage(scene, this.assetResolver);
+      placeStage.resize(getAspectRatio(initialViewport));
+
+      const inputRouter = new WorldInputRouter(canvas, scene, placeStage);
+
       this.engine = engine;
       this.scene = scene;
       this.activeCamera = camera;
+      this.placeStage = placeStage;
+      this.inputRouter = inputRouter;
 
       engine.runRenderLoop(this.renderFrame);
       window.addEventListener("resize", this.handleResize);
@@ -213,6 +235,22 @@ export class WorldHost implements WorldHostHandle {
     };
   }
 
+  public subscribeInteractions(listener: WorldInteractionListener): () => void {
+    if (this.disposed || !this.inputRouter) {
+      return () => {};
+    }
+
+    return this.inputRouter.subscribe(listener);
+  }
+
+  public registerAssets(entries: readonly AssetManifestEntry[]): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.assetResolver.register(entries);
+  }
+
   public setPresentationMode(mode: PresentationMode): void {
     if (this.disposed || mode === this.snapshot.activeMode) {
       return;
@@ -236,6 +274,54 @@ export class WorldHost implements WorldHostHandle {
     });
   }
 
+  public loadPlace(
+    place: PlacePresentationDescriptor,
+    viewId?: string,
+  ): void {
+    if (this.disposed || !this.placeStage) {
+      return;
+    }
+
+    const loaded = this.placeStage.loadPlace(place, viewId);
+    this.updateSnapshot({
+      activePlaceId: loaded.placeId,
+      activeViewId: loaded.viewId,
+    });
+  }
+
+  public setView(viewId: string): void {
+    if (this.disposed || !this.placeStage) {
+      return;
+    }
+
+    const loaded = this.placeStage.setView(viewId);
+    this.updateSnapshot({
+      activePlaceId: loaded.placeId,
+      activeViewId: loaded.viewId,
+    });
+  }
+
+  public clearPlace(): void {
+    if (this.disposed || !this.placeStage) {
+      return;
+    }
+
+    this.placeStage.clear();
+    this.updateSnapshot({
+      activePlaceId: null,
+      activeViewId: null,
+    });
+  }
+
+  public setInputBlocked(blocked: boolean): void {
+    if (this.disposed || blocked === this.snapshot.inputBlocked) {
+      return;
+    }
+
+    this.inputRouter?.setInputBlocked(blocked);
+    this.updateSnapshot({ inputBlocked: blocked });
+  }
+
   public resize(): void {
     if (this.disposed || !this.engine) {
       return;
@@ -244,6 +330,7 @@ export class WorldHost implements WorldHostHandle {
     this.engine.resize();
 
     const nextViewport = readViewportDimensions(this.canvas);
+    const aspectRatio = getAspectRatio(nextViewport);
 
     if (
       this.activeCamera &&
@@ -251,6 +338,8 @@ export class WorldHost implements WorldHostHandle {
     ) {
       applyOrthographicBounds(this.activeCamera, nextViewport);
     }
+
+    this.placeStage?.resize(aspectRatio);
 
     if (
       nextViewport.width !== this.snapshot.viewport.width ||
@@ -272,6 +361,14 @@ export class WorldHost implements WorldHostHandle {
 
     window.removeEventListener("resize", this.handleResize);
 
+    this.inputRouter?.dispose();
+    this.inputRouter = null;
+
+    this.placeStage?.dispose();
+    this.placeStage = null;
+
+    this.assetResolver.disposeAll();
+
     if (this.engine) {
       this.engine.stopRenderLoop(this.renderFrame);
     }
@@ -285,7 +382,11 @@ export class WorldHost implements WorldHostHandle {
     this.engine?.dispose();
     this.engine = null;
 
-    this.updateSnapshot({ status: "disposed" });
+    this.updateSnapshot({
+      status: "disposed",
+      activePlaceId: null,
+      activeViewId: null,
+    });
     this.listeners.clear();
   }
 
