@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
+import { createDefaultBrowserAudioBackend } from "../audio/webAudioBackend";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
 import {
   advancePcFleetClock,
@@ -23,6 +24,12 @@ import { createInitialDesktopState } from "../desktop/desktopReducer";
 import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
 import type { DialogueTopicId } from "../narrative/dialogueSeam";
+import {
+  selectAvailableStorylets,
+  type InkStoryletChoice,
+  type InkStoryletNode,
+  type RealityEnvelope,
+} from "../narrative/realityEnvelope";
 import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
 import {
   DEFAULT_PRESENTATION_MODE,
@@ -124,6 +131,12 @@ export function App() {
   const [playerNeeds, setPlayerNeeds] = useState<PlayerNeedsState>(() =>
     createInitialNeedsState(),
   );
+  const [activeStorylet, setActiveStorylet] = useState<InkStoryletNode | null>(
+    null,
+  );
+  const [completedStorylets, setCompletedStorylets] = useState<readonly string[]>(
+    [],
+  );
   const lastNeedsMinuteRef = useRef<number>(450);
   const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
     DEFAULT_ACCESSIBILITY_PREFERENCES,
@@ -133,7 +146,7 @@ export function App() {
   const simulationRef = useRef<SimulationClient | null>(null);
 
   useEffect(() => {
-    const audio = new SpatialAudioEngine();
+    const audio = new SpatialAudioEngine(createDefaultBrowserAudioBackend());
     audioRef.current = audio;
 
     const client = createSimulationClient();
@@ -208,6 +221,39 @@ export function App() {
     [playerNeeds, hud?.activities.energy],
   );
 
+  const realityEnvelope = useMemo<RealityEnvelope | null>(() => {
+    if (!hud || !activePlace) {
+      return null;
+    }
+    return {
+      dayNumber: hud.clock.dayNumber,
+      formattedTime: hud.clock.formattedTime,
+      placeId: activePlace.placeId,
+      spaceId: activeSpace?.spaceId ?? null,
+      weather: weather.condition,
+      playerMood: semanticMood.moodId,
+      playerEnergy: hud.activities.energy,
+      playerHunger: playerNeeds.hunger,
+      playerStress: playerNeeds.stress,
+      studentRank: hud.narrative.exam.studentRank,
+      npcId: hud.narrative.presentNpcs[0]?.npcId ?? null,
+      relationshipTier: null,
+      knownFactIds: [],
+    };
+  }, [hud, activePlace, activeSpace, weather.condition, semanticMood.moodId, playerNeeds]);
+
+  const availableStorylets = useMemo(() => {
+    if (!realityEnvelope) {
+      return [];
+    }
+    return selectAvailableStorylets(realityEnvelope).filter(
+      (node) =>
+        !completedStorylets.includes(
+          `${node.knotId}_d${realityEnvelope.dayNumber}`,
+        ),
+    );
+  }, [realityEnvelope, completedStorylets]);
+
   const activeTerminalId = resolveTerminalIdForFocus(activeFocus?.focusId ?? null);
   const activeTerminal = activeTerminalId
     ? pcFleet.terminals[activeTerminalId]
@@ -278,6 +324,7 @@ export function App() {
 
       audioRef.current?.playCue("cue_hotspot_click", "sfx");
       setDesktopOpen(false);
+      setActiveStorylet(null);
 
       switch (hotspot.target.kind) {
         case "view":
@@ -297,6 +344,24 @@ export function App() {
     },
     [],
   );
+
+  const handleStoryletChoice = (choice: InkStoryletChoice): void => {
+    if (!activeStorylet || !hud) {
+      return;
+    }
+    audioRef.current?.playCue("cue_hotspot_click", "sfx");
+    setPlayerNeeds((prev) =>
+      applyNeedsDelta(prev, {
+        stress: choice.stressDelta ?? 0,
+        social: choice.socialDelta ?? 0,
+      }),
+    );
+    const completionKey = `${activeStorylet.knotId}_d${hud.clock.dayNumber}`;
+    setCompletedStorylets((prev) =>
+      prev.includes(completionKey) ? prev : [...prev, completionKey],
+    );
+    setActiveStorylet(null);
+  };
 
   const handleTogglePause = (): void => {
     if (!hud) {
@@ -367,6 +432,7 @@ export function App() {
           : "NIGHT";
 
   const activeDialogue = hud?.narrative.activeDialogue ?? null;
+  const featuredStorylet = availableStorylets[0] ?? null;
 
   return (
     <main
@@ -442,7 +508,7 @@ export function App() {
       ) : (
         <>
           {/* In-Scene Clickable Hotspots */}
-          {hud && activePlace && !isDesktopVisible && (
+          {hud && activePlace && !isDesktopVisible && !activeStorylet && (
             <div className="vn-hotspots-layer" aria-label="Scene interactions">
               {!activeFocus &&
                 activeView?.hotspots.map((hotspot) => {
@@ -522,6 +588,24 @@ export function App() {
                   </span>
                 </button>
               )}
+
+              {/* Contextual Ink Storylet Moment grounded in RealityEnvelope */}
+              {!activeFocus && !activeDialogue && featuredStorylet && (
+                <button
+                  type="button"
+                  className="vn-hotspot-pin vn-hotspot-pin--accent"
+                  style={{ left: "26%", top: "30%" }}
+                  onClick={() => {
+                    audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                    setActiveStorylet(featuredStorylet);
+                  }}
+                >
+                  <span className="vn-hotspot-pin__dot" />
+                  <span className="vn-hotspot-pin__label">
+                    {`✦ ${featuredStorylet.title}`}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -540,6 +624,7 @@ export function App() {
                         : "vn-character-slot"
                     }
                     onClick={() => {
+                      setActiveStorylet(null);
                       setPlayerNeeds((prev) =>
                         applyNeedsDelta(prev, { social: 8, stress: -4 }),
                       );
@@ -705,14 +790,14 @@ export function App() {
           )}
 
           {/* Floating Notice Toast */}
-          {hud?.lastNotice && !activeDialogue && !isDesktopVisible && (
+          {hud?.lastNotice && !activeDialogue && !activeStorylet && !isDesktopVisible && (
             <div className="vn-toast" role="status">
               {hud.lastNotice}
             </div>
           )}
 
           {/* Subtle Bottom-Left View/Focus Navigation Strip */}
-          {hud && activePlace && !activeDialogue && !isDesktopVisible && (
+          {hud && activePlace && !activeDialogue && !activeStorylet && !isDesktopVisible && (
             <div className="vn-view-strip" aria-label="Room views">
               {activeFocus ? (
                 <button
@@ -746,8 +831,56 @@ export function App() {
             </div>
           )}
 
+          {/* Interactive Ink Storylet VN Dialogue Box */}
+          {activeStorylet && !isDesktopVisible && (
+            <section
+              className="vn-dialogue-overlay"
+              aria-label="Interactive story moment"
+            >
+              <div className="vn-dialogue-box">
+                <div className="vn-dialogue-header">
+                  <div className="vn-dialogue-speaker">
+                    <span className="vn-dialogue-nameplate">
+                      {activeStorylet.speakerName}
+                    </span>
+                    <span className="vn-dialogue-mood">
+                      {activeStorylet.title}
+                    </span>
+                  </div>
+                  <div className="vn-dialogue-rel">
+                    <span>{weather.label}</span>
+                    <span>·</span>
+                    <span>{semanticMood.label}</span>
+                  </div>
+                </div>
+
+                <p className="vn-dialogue-text">{activeStorylet.text}</p>
+
+                <div className="vn-dialogue-choices">
+                  {activeStorylet.choices.map((choice) => (
+                    <button
+                      key={choice.choiceId}
+                      type="button"
+                      className="vn-choice-btn vn-choice-btn--active"
+                      onClick={() => handleStoryletChoice(choice)}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="vn-choice-btn vn-choice-btn--leave"
+                    onClick={() => setActiveStorylet(null)}
+                  >
+                    Maybe Later
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Classic Bottom 2D Visual Novel Dialogue Box */}
-          {activeDialogue && !isDesktopVisible && (
+          {activeDialogue && !activeStorylet && !isDesktopVisible && (
             <section
               className="vn-dialogue-overlay"
               aria-label="Character dialogue"
@@ -974,6 +1107,7 @@ export function App() {
                           }
                           onClick={() => {
                             setDesktopOpen(false);
+                            setActiveStorylet(null);
                             simulationRef.current?.travelToPlace(
                               place.placeId,
                               place.defaultViewId,
@@ -1006,6 +1140,7 @@ export function App() {
                           className="vn-action-btn"
                           onClick={() => {
                             setDesktopOpen(false);
+                            setActiveStorylet(null);
                             simulationRef.current?.takeBus(
                               quote.lineId,
                               quote.toStopId,
@@ -1417,6 +1552,7 @@ export function App() {
                     onClick={() => {
                       setActiveDrawer(null);
                       setDesktopOpen(false);
+                      setActiveStorylet(null);
                       setScreen("title");
                     }}
                   >
