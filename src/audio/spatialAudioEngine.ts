@@ -1,4 +1,5 @@
 import type { OsSoundSchemeId } from "../computer/osGenerations";
+import type { WeatherSnapshot } from "../world/weatherEngine";
 
 export type SpatialAudioBus = "master" | "sfx" | "ambience" | "music" | "os_ui";
 
@@ -45,6 +46,7 @@ export function resolveAmbienceForEnvironment(params: {
   readonly spaceId: string | null;
   readonly indoor: boolean;
   readonly hour: number;
+  readonly weather?: WeatherSnapshot;
 }): readonly AmbienceLayerSpec[] {
   const isNight = params.hour >= 20 || params.hour < 6;
 
@@ -52,9 +54,11 @@ export function resolveAmbienceForEnvironment(params: {
     return [];
   }
 
+  const baseLayers: AmbienceLayerSpec[] = [];
+
   switch (params.spaceId) {
     case "space_home_bedroom":
-      return [
+      baseLayers.push(
         { layerId: "amb_crt_subtle_hum", gain: 0.22, stereoPan: -0.35 },
         {
           layerId: isNight
@@ -63,35 +67,58 @@ export function resolveAmbienceForEnvironment(params: {
           gain: 0.28,
           stereoPan: 0.2,
         },
-      ];
+      );
+      break;
     case "space_neighborhood_corner_mart":
-      return [
+      baseLayers.push(
         { layerId: "amb_fluorescent_buzz", gain: 0.24, stereoPan: 0 },
         { layerId: "amb_cooler_compressor", gain: 0.3, stereoPan: 0.45 },
-      ];
+      );
+      break;
     case "space_school_library":
-      return [
+      baseLayers.push(
         { layerId: "amb_library_quiet_room", gain: 0.25, stereoPan: 0 },
         { layerId: "amb_distant_keyboard_typing", gain: 0.18, stereoPan: 0.35 },
-      ];
+      );
+      break;
     case "space_school_hallway":
     case "space_school_classroom":
-      return [
+      baseLayers.push(
         { layerId: "amb_school_murmur", gain: 0.35, stereoPan: 0 },
         { layerId: "amb_clock_tick", gain: 0.16, stereoPan: -0.4 },
-      ];
+      );
+      break;
     default:
-      return params.indoor
-        ? [{ layerId: "amb_indoor_room_tone", gain: 0.22, stereoPan: 0 }]
-        : [
-            {
-              layerId: isNight ? "amb_night_crickets" : "amb_street_breeze",
-              gain: 0.42,
-              stereoPan: 0,
-            },
-            { layerId: "amb_distant_bus_traffic", gain: 0.2, stereoPan: 0.3 },
-          ];
+      if (params.indoor) {
+        baseLayers.push({
+          layerId: "amb_indoor_room_tone",
+          gain: 0.22,
+          stereoPan: 0,
+        });
+      } else {
+        baseLayers.push(
+          {
+            layerId: isNight ? "amb_night_crickets" : "amb_street_breeze",
+            gain: 0.42,
+            stereoPan: 0,
+          },
+          { layerId: "amb_distant_bus_traffic", gain: 0.2, stereoPan: 0.3 },
+        );
+      }
+      break;
   }
+
+  if (params.weather && params.weather.precipitationIntensity > 0) {
+    baseLayers.push({
+      layerId: params.indoor ? "amb_rain_window_muffled" : "amb_rain_outdoor",
+      gain: params.indoor
+        ? Math.min(0.32, params.weather.precipitationIntensity * 0.4)
+        : Math.min(0.55, params.weather.precipitationIntensity * 0.7),
+      stereoPan: params.indoor ? 0.25 : 0,
+    });
+  }
+
+  return baseLayers;
 }
 
 class HeadlessAudioBackend implements AudioBackendAdapter {
@@ -165,6 +192,7 @@ export class SpatialAudioEngine {
     readonly spaceId: string | null;
     readonly indoor: boolean;
     readonly hour: number;
+    readonly weather?: WeatherSnapshot;
   }): readonly AmbienceLayerSpec[] {
     const layers = resolveAmbienceForEnvironment(params);
     this.activeAmbience = layers;

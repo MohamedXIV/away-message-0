@@ -45,6 +45,13 @@ import {
   CLOCK_SPEED_OPTIONS,
   type ClockSpeedMultiplier,
 } from "../simulation/clock/worldClock";
+import {
+  advanceNeedsOverTime,
+  applyNeedsDelta,
+  createInitialNeedsState,
+  deriveSemanticMood,
+  type PlayerNeedsState,
+} from "../simulation/needsAndMood";
 import type { HudProjection } from "../simulation/projections";
 import {
   createSimulationClient,
@@ -62,6 +69,7 @@ import {
   formatCurrencyCents,
   getNextBusDepartures,
 } from "../world/transit";
+import { resolveWeatherForTime } from "../world/weatherEngine";
 
 import "./app.css";
 
@@ -113,6 +121,10 @@ export function App() {
   const [pcFleet, setPcFleet] = useState<PcFleetState>(() =>
     createInitialPcFleetState(450),
   );
+  const [playerNeeds, setPlayerNeeds] = useState<PlayerNeedsState>(() =>
+    createInitialNeedsState(),
+  );
+  const lastNeedsMinuteRef = useRef<number>(450);
   const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
     DEFAULT_ACCESSIBILITY_PREFERENCES,
   );
@@ -129,9 +141,13 @@ export function App() {
 
     const unsubscribe = client.subscribeHud((projection) => {
       setHud(projection);
-      setPcFleet((prev) =>
-        advancePcFleetClock(prev, projection.clock.totalGameMinutes),
-      );
+      const currentMinute = projection.clock.totalGameMinutes;
+      setPcFleet((prev) => advancePcFleetClock(prev, currentMinute));
+      const deltaMinutes = currentMinute - lastNeedsMinuteRef.current;
+      if (deltaMinutes > 0) {
+        lastNeedsMinuteRef.current = currentMinute;
+        setPlayerNeeds((prev) => advanceNeedsOverTime(prev, deltaMinutes));
+      }
     });
     client.start();
 
@@ -178,13 +194,27 @@ export function App() {
     [hud?.activePlaceId, hud?.activeFocusId],
   );
 
+  const weather = useMemo(
+    () => resolveWeatherForTime(hud?.clock.totalGameMinutes ?? 450),
+    [hud?.clock.totalGameMinutes],
+  );
+
+  const semanticMood = useMemo(
+    () =>
+      deriveSemanticMood({
+        ...playerNeeds,
+        energy: hud?.activities.energy ?? playerNeeds.energy,
+      }),
+    [playerNeeds, hud?.activities.energy],
+  );
+
   const activeTerminalId = resolveTerminalIdForFocus(activeFocus?.focusId ?? null);
   const activeTerminal = activeTerminalId
     ? pcFleet.terminals[activeTerminalId]
     : undefined;
   const isDesktopVisible = desktopOpen && activeTerminal !== undefined;
 
-  // Sync spatial ambience whenever space or hour changes
+  // Sync spatial ambience whenever space, hour, or weather changes
   useEffect(() => {
     if (!hud || !activeSpace) {
       return;
@@ -193,8 +223,9 @@ export function App() {
       spaceId: activeSpace.spaceId,
       indoor: activeSpace.indoor,
       hour: hud.clock.hour,
+      weather,
     });
-  }, [hud, activeSpace]);
+  }, [hud, activeSpace, weather]);
 
   const presentationPlace = useMemo(
     () =>
@@ -358,6 +389,7 @@ export function App() {
       <VnSceneBackdrop
         viewId={screen === "title" ? "view_home_bedroom" : presentationViewId}
         hour={screen === "title" ? 18 : (hud?.clock.hour ?? 8)}
+        weather={screen === "title" ? "clear" : weather.condition}
       />
 
       {screen === "title" ? (
@@ -507,9 +539,12 @@ export function App() {
                         ? "vn-character-slot vn-character-slot--active"
                         : "vn-character-slot"
                     }
-                    onClick={() =>
-                      simulationRef.current?.talkToNpc(npc.npcId, "greeting")
-                    }
+                    onClick={() => {
+                      setPlayerNeeds((prev) =>
+                        applyNeedsDelta(prev, { social: 8, stress: -4 }),
+                      );
+                      simulationRef.current?.talkToNpc(npc.npcId, "greeting");
+                    }}
                   >
                     <span className="vn-character-tag">
                       {`${npc.displayName} · ${npc.activityLabel}`}
@@ -537,6 +572,12 @@ export function App() {
                     {hud.clock.formattedTime}
                   </strong>
                 </div>
+                <span
+                  className="vn-stat-chip"
+                  title={`${weather.label} · ${weather.temperatureC}°C`}
+                >
+                  {`${weather.icon} ${weather.temperatureC}°C`}
+                </span>
                 <div className="vn-speed-cluster">
                   <button
                     type="button"
@@ -579,7 +620,7 @@ export function App() {
                   </span>
                   <div
                     className="vn-energy-meter"
-                    title={`Energy ${hud.activities.energy}%`}
+                    title={`Energy ${hud.activities.energy}% · Hunger ${playerNeeds.hunger}% · Stress ${playerNeeds.stress}%`}
                   >
                     <span className="vn-energy-meter__label">EN</span>
                     <div className="vn-energy-meter__track">
@@ -589,8 +630,11 @@ export function App() {
                       />
                     </div>
                   </div>
-                  <span className="vn-stat-chip">
-                    {`Study ${hud.activities.studyScore}`}
+                  <span
+                    className="vn-stat-chip"
+                    title={`Study efficiency ${Math.round(semanticMood.studyEfficiencyMultiplier * 100)}%`}
+                  >
+                    {semanticMood.label}
                   </span>
                   <span className="vn-stat-chip">
                     {hud.narrative.exam.studentRank !== null
@@ -1006,6 +1050,15 @@ export function App() {
                           type="button"
                           className="vn-action-btn"
                           onClick={() => {
+                            if (activity.activityId.includes("rest") || activity.activityId.includes("sleep")) {
+                              setPlayerNeeds((prev) =>
+                                applyNeedsDelta(prev, { stress: -18, focus: 12 }),
+                              );
+                            } else if (activity.activityId.includes("study")) {
+                              setPlayerNeeds((prev) =>
+                                applyNeedsDelta(prev, { stress: 6, focus: -8 }),
+                              );
+                            }
                             simulationRef.current?.performActivity(
                               activity.activityId,
                             );
@@ -1086,6 +1139,9 @@ export function App() {
                           className="vn-action-btn"
                           disabled={!job.canWorkNow}
                           onClick={() => {
+                            setPlayerNeeds((prev) =>
+                              applyNeedsDelta(prev, { stress: 10, hunger: -12 }),
+                            );
                             simulationRef.current?.workShift(job.jobId);
                             setActiveDrawer(null);
                           }}
@@ -1142,12 +1198,18 @@ export function App() {
                                     <button
                                       type="button"
                                       className="vn-mini-btn"
-                                      onClick={() =>
+                                      onClick={() => {
+                                        setPlayerNeeds((prev) =>
+                                          applyNeedsDelta(prev, {
+                                            hunger: 28,
+                                            stress: -6,
+                                          }),
+                                        );
                                         simulationRef.current?.disposeItem(
                                           item.instanceId,
                                           "consumed",
-                                        )
-                                      }
+                                        );
+                                      }}
                                     >
                                       Use
                                     </button>

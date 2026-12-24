@@ -1,4 +1,5 @@
 import type { CharacterExpression } from "../../characters/contracts";
+import type { WeatherCondition } from "../../world/weatherEngine";
 
 export type TimeOfDayPhase = "morning" | "afternoon" | "sunset" | "night";
 
@@ -67,11 +68,18 @@ const SKY_PALETTES: Readonly<Record<TimeOfDayPhase, SkyPalette>> = {
 export interface VnSceneBackdropProps {
   readonly viewId: string;
   readonly hour: number;
+  readonly weather?: WeatherCondition;
 }
 
-export function VnSceneBackdrop({ viewId, hour }: VnSceneBackdropProps) {
+export function VnSceneBackdrop({
+  viewId,
+  hour,
+  weather = "clear",
+}: VnSceneBackdropProps) {
   const phase = getTimeOfDayPhase(hour);
   const sky = SKY_PALETTES[phase];
+  const isRaining = weather === "light_rain";
+  const isOvercast = weather === "overcast" || weather === "light_rain";
 
   return (
     <div className={`vn-stage-art vn-stage-art--${phase}`} aria-hidden="true">
@@ -110,6 +118,33 @@ export function VnSceneBackdrop({ viewId, hour }: VnSceneBackdropProps) {
         </defs>
 
         {renderSceneLayer(viewId, sky)}
+
+        {isOvercast && (
+          <rect
+            x="0"
+            y="0"
+            width="1600"
+            height="900"
+            fill="#1e293b"
+            opacity="0.16"
+          />
+        )}
+
+        {isRaining && (
+          <g stroke="#bae6fd" strokeWidth="2" opacity="0.35">
+            <line x1="180" y1="0" x2="120" y2="260" />
+            <line x1="360" y1="80" x2="300" y2="340" />
+            <line x1="560" y1="20" x2="500" y2="280" />
+            <line x1="780" y1="110" x2="720" y2="390" />
+            <line x1="980" y1="30" x2="920" y2="310" />
+            <line x1="1190" y1="90" x2="1130" y2="360" />
+            <line x1="1420" y1="40" x2="1360" y2="300" />
+            <line x1="260" y1="420" x2="200" y2="690" />
+            <line x1="680" y1="460" x2="620" y2="740" />
+            <line x1="1080" y1="440" x2="1020" y2="720" />
+            <line x1="1480" y1="480" x2="1420" y2="760" />
+          </g>
+        )}
 
         <rect
           x="0"
@@ -199,23 +234,18 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
     case "view_neighborhood_corner_mart":
       return (
         <g>
-          {/* Bright convenience store interior */}
           <rect x="0" y="0" width="1600" height="600" fill="#e6e1d3" />
           <rect x="0" y="600" width="1600" height="300" fill="#b7bec7" />
-          {/* Overhead fluorescent lights */}
           <rect x="260" y="42" width="340" height="18" rx="6" fill="#ffffff" />
           <rect x="960" y="42" width="340" height="18" rx="6" fill="#ffffff" />
-          {/* Exit Glass Door Left */}
           <rect x="75" y="160" width="230" height="440" fill="url(#vn_sky_grad)" stroke="#2c6e63" strokeWidth="12" />
           {renderStars(sky.showStars)}
-          {/* Beverage Coolers Back-Right */}
           <rect x="1060" y="150" width="460" height="420" rx="8" fill="#1e293b" stroke="#475569" strokeWidth="8" />
           <g fill="#7dd3fc" opacity="0.65">
             <rect x="1090" y="185" width="120" height="350" rx="4" />
             <rect x="1230" y="185" width="120" height="350" rx="4" />
             <rect x="1370" y="185" width="120" height="350" rx="4" />
           </g>
-          {/* Snack Shelves Center */}
           <rect x="380" y="210" width="580" height="340" rx="6" fill="#334155" />
           <g fill="#f59e0b">
             <rect x="405" y="245" width="90" height="58" rx="4" />
@@ -223,10 +253,8 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
             <rect x="625" y="245" width="90" height="58" rx="4" fill="#22c55e" />
             <rect x="735" y="245" width="90" height="58" rx="4" fill="#3b82f6" />
           </g>
-          {/* Checkout Counter Foreground */}
           <rect x="440" y="540" width="760" height="240" rx="8" fill="#2c6e63" stroke="#1b433c" strokeWidth="8" />
           <rect x="425" y="520" width="790" height="30" rx="4" fill="#dcd3c2" />
-          {/* Cash Register */}
           <rect x="530" y="455" width="140" height="68" rx="6" fill="#d8d2c2" stroke="#64748b" strokeWidth="4" />
           <rect x="550" y="468" width="95" height="24" fill="#1e293b" />
         </g>
@@ -237,10 +265,8 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
         <g>
           <rect x="0" y="0" width="1600" height="620" fill="#473930" />
           <rect x="0" y="620" width="1600" height="280" fill="url(#vn_floor_wood)" />
-          {/* Library Window */}
           <rect x="110" y="100" width="320" height="340" fill="url(#vn_sky_grad)" stroke="#2b211b" strokeWidth="10" />
           {renderStars(sky.showStars)}
-          {/* Tall Bookshelves */}
           <rect x="490" y="110" width="460" height="490" fill="#6b442a" stroke="#3d2415" strokeWidth="8" />
           <g fill="#c2594a">
             <rect x="515" y="145" width="45" height="90" />
@@ -248,7 +274,6 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
             <rect x="610" y="140" width="40" height="95" fill="#d4a24c" />
             <rect x="660" y="150" width="48" height="85" fill="#4f7a58" />
           </g>
-          {/* Public PC Desk Right */}
           <ellipse cx="1235" cy="480" rx="220" ry="155" fill="url(#vn_crt_glow)" />
           <rect x="1030" y="525" width="430" height="26" fill="#7c5234" />
           <rect x="1055" y="551" width="22" height="175" fill="#523520" />

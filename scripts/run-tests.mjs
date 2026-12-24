@@ -16,6 +16,7 @@ const TEST_FILES = [
   "/tests/deepPcSimulator.test.ts",
   "/tests/spatialAnchorsAndAudio.test.ts",
   "/tests/pcFleetLiveSim.test.ts",
+  "/tests/needsWeatherAndInk.test.ts",
 ];
 
 const server = await createServer({
