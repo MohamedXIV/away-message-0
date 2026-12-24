@@ -80,8 +80,8 @@ export function resolveWeatherForTime(totalGameMinutes: number): WeatherSnapshot
   const minuteOfDay = safeMinutes % 1440;
   const hour = Math.floor(minuteOfDay / 60);
 
-  // Deterministic pattern so Day 1 morning is crisp autumn, later blocks bring overcast & light rain
-  const pattern = [0, 1, 2, 3, 4, 1, 0, 2, 4, 3];
+  // Day 1 morning (block 1) starts crisp & clear; later blocks cycle through clouds, breeze, and rain
+  const pattern = [0, 0, 1, 2, 4, 1, 3, 2, 4, 0];
   const slotIndex = pattern[blockIndex % pattern.length] ?? 0;
   const slot = WEATHER_SLOTS[slotIndex] ?? WEATHER_SLOTS[0];
 
