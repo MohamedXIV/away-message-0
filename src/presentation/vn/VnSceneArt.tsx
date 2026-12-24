@@ -182,15 +182,21 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
   switch (viewId) {
     case "focus_home_desk":
     case "focus_school_library_pc":
+    case "focus_internet_cafe_pc": {
+      const isLibrary = viewId === "focus_school_library_pc";
+      const isCafe = viewId === "focus_internet_cafe_pc";
+      const wallFill = isCafe ? "#141d30" : isLibrary ? "#2d2621" : "#23283b";
+      const screenFill = isCafe ? "#2a397a" : isLibrary ? "#1e5659" : "#27639c";
+      const bezelFill = isCafe ? "#2d3748" : "#d8d2c2";
+      const label = isCafe
+        ? "NETPULSE BOOTH #4 · ORION OS 6.0"
+        : isLibrary
+          ? "CAMPUS LIBRARY PC #2"
+          : "ORION OS READY";
+
       return (
         <g>
-          <rect
-            x="0"
-            y="0"
-            width="1600"
-            height="900"
-            fill={viewId === "focus_school_library_pc" ? "#2d2621" : "#23283b"}
-          />
+          <rect x="0" y="0" width="1600" height="900" fill={wallFill} />
           <rect x="980" y="40" width="540" height="460" rx="8" fill="url(#vn_sky_grad)" />
           {renderStars(sky.showStars)}
           <g stroke="#2a2d3a" strokeWidth="10" fill="none">
@@ -198,36 +204,59 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
             <line x1="1250" y1="40" x2="1250" y2="500" />
             <line x1="980" y1="270" x2="1520" y2="270" />
           </g>
-          <polygon points="0,630 1600,630 1600,900 0,900" fill="#6d472e" />
-          <rect x="0" y="615" width="1600" height="28" fill="#865839" />
+          <polygon points="0,630 1600,630 1600,900 0,900" fill={isCafe ? "#283247" : "#6d472e"} />
+          <rect x="0" y="615" width="1600" height="28" fill={isCafe ? "#3c4b69" : "#865839"} />
           <ellipse cx="690" cy="420" rx="340" ry="260" fill="url(#vn_crt_glow)" />
-          <rect x="460" y="210" width="460" height="360" rx="22" fill="#d8d2c2" stroke="#999281" strokeWidth="8" />
+          <rect x="460" y="210" width="460" height="360" rx="22" fill={bezelFill} stroke="#999281" strokeWidth="8" />
           <rect x="498" y="245" width="384" height="270" rx="14" fill="#18324a" stroke="#5c584e" strokeWidth="6" />
-          <rect
-            x="510"
-            y="257"
-            width="360"
-            height="246"
-            rx="8"
-            fill={viewId === "focus_school_library_pc" ? "#1e5659" : "#27639c"}
-          />
+          <rect x="510" y="257" width="360" height="246" rx="8" fill={screenFill} />
           <rect x="510" y="476" width="360" height="27" fill="#1d4475" />
           <text
             x="690"
             y="385"
             textAnchor="middle"
             fill="#e2f1ff"
-            fontSize="20"
+            fontSize="18"
             fontFamily="monospace"
           >
-            {viewId === "focus_school_library_pc"
-              ? "CAMPUS LIBRARY PC #2"
-              : "ORION OS 5.0 READY"}
+            {label}
           </text>
           <circle cx="888" cy="542" r="6" fill="#46e37a" />
           <path d="M615,570 L765,570 L810,625 L570,625 Z" fill="#c4beb0" stroke="#928b7c" strokeWidth="5" />
-          <polygon points="440,680 950,680 990,785 400,785" fill="#dcd6c7" stroke="#9e9788" strokeWidth="5" />
-          <polygon points="465,698 925,698 955,765 435,765" fill="#bfb8a8" />
+          <polygon points="440,680 950,680 990,785 400,785" fill={isCafe ? "#1e293b" : "#dcd6c7"} stroke="#9e9788" strokeWidth="5" />
+          <polygon points="465,698 925,698 955,765 435,765" fill={isCafe ? "#334155" : "#bfb8a8"} />
+        </g>
+      );
+    }
+
+    case "view_neighborhood_internet_cafe":
+      return (
+        <g>
+          <rect x="0" y="0" width="1600" height="600" fill="#151d30" />
+          <rect x="0" y="600" width="1600" height="300" fill="#1e293b" />
+          {/* Neon NetPulse sign */}
+          <rect x="560" y="55" width="480" height="68" rx="12" fill="#0f172a" stroke="#38bdf8" strokeWidth="5" />
+          <text x="800" y="99" textAnchor="middle" fill="#7dd3fc" fontSize="28" fontWeight="700" fontFamily="monospace">
+            NETPULSE CAFÉ · DSL 512K
+          </text>
+          {/* Glass door back to street */}
+          <rect x="85" y="170" width="215" height="430" fill="url(#vn_sky_grad)" stroke="#38bdf8" strokeWidth="8" />
+          {renderStars(sky.showStars)}
+          {/* PC Parts display counter */}
+          <rect x="390" y="340" width="450" height="245" rx="8" fill="#1e293b" stroke="#64748b" strokeWidth="6" />
+          <rect x="415" y="365" width="400" height="110" rx="4" fill="#38bdf8" opacity="0.22" stroke="#7dd3fc" strokeWidth="3" />
+          <rect x="445" y="395" width="105" height="55" rx="4" fill="#10b981" />
+          <rect x="570" y="395" width="105" height="55" rx="4" fill="#6366f1" />
+          <rect x="695" y="395" width="95" height="55" rx="4" fill="#f59e0b" />
+          <text x="615" y="535" textAnchor="middle" fill="#cbd5e1" fontSize="20" fontFamily="monospace">
+            RAM · DSL · ORION 6.0
+          </text>
+          {/* Public High-Spec PC Booth #4 */}
+          <ellipse cx="1215" cy="445" rx="260" ry="185" fill="url(#vn_crt_glow)" />
+          <rect x="960" y="495" width="520" height="28" rx="4" fill="#334155" />
+          <rect x="1095" y="340" width="240" height="155" rx="12" fill="#1e293b" stroke="#64748b" strokeWidth="6" />
+          <rect x="1115" y="358" width="200" height="114" rx="6" fill="#2a397a" />
+          <circle cx="1315" cy="480" r="5" fill="#46e37a" />
         </g>
       );
 
@@ -317,6 +346,15 @@ function renderSceneLayer(viewId: string, sky: SkyPalette) {
           <polygon points="45,315 230,205 415,315" fill="#3a3345" />
           <rect x="130" y="370" width="80" height="75" fill="#ffd98a" opacity={0.35 + sky.lampGlow * 0.55} />
           <rect x="260" y="370" width="80" height="75" fill="#ffd98a" opacity={0.3 + sky.lampGlow * 0.55} />
+          {/* NetPulse Internet Café storefront */}
+          <rect x="595" y="285" width="315" height="275" fill="#1e293b" stroke="#38bdf8" strokeWidth="5" />
+          <rect x="615" y="305" width="275" height="44" rx="6" fill="#0f172a" stroke="#38bdf8" strokeWidth="3" />
+          <text x="752" y="334" textAnchor="middle" fill="#7dd3fc" fontSize="20" fontWeight="700" fontFamily="monospace">
+            NETPULSE CAFÉ
+          </text>
+          <rect x="635" y="370" width="130" height="110" fill="#38bdf8" opacity="0.35" stroke="#64748b" strokeWidth="4" />
+          <rect x="785" y="370" width="90" height="190" fill="#334155" stroke="#64748b" strokeWidth="4" />
+          {/* Corner Mart storefront */}
           <rect x="940" y="265" width="580" height="295" fill="#dcd3c2" stroke="#5e574c" strokeWidth="6" />
           <rect x="920" y="255" width="620" height="58" fill="#2c6e63" />
           <rect x="975" y="340" width="240" height="165" fill="#88c5d8" opacity="0.65" stroke="#424a57" strokeWidth="6" />

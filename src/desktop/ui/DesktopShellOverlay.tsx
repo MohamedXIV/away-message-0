@@ -1,5 +1,9 @@
 import { useState, type MouseEvent } from "react";
 
+import {
+  getHardwareUpgradeDefinition,
+  type HardwareUpgradeId,
+} from "../../computer/hardwareUpgrades";
 import { getOsProfile } from "../../computer/osGenerations";
 import {
   INITIAL_SOFTWARE_CATALOG,
@@ -51,10 +55,12 @@ export interface DesktopShellOverlayProps {
   readonly isNetworkConnected?: boolean;
   readonly activePageLoad?: ProgressivePageLoadState | null;
   readonly fleetNotice?: string | null;
+  readonly ownedHardwareUpgrades?: readonly HardwareUpgradeId[];
   readonly onToggleNetwork?: () => void;
   readonly onLoginAccount?: (handle: string) => void;
   readonly onLogoutAccount?: () => void;
   readonly onInstallSoftware?: (softwareId: string) => void;
+  readonly onInstallHardwareUpgrade?: (upgradeId: HardwareUpgradeId) => void;
   readonly onLaunchSoftware?: (softwareId: string) => void;
   readonly onStopProcess?: (processId: string) => void;
   readonly onQueueDownload?: (softwareId: string) => void;
@@ -77,10 +83,12 @@ export function DesktopShellOverlay({
   isNetworkConnected = true,
   activePageLoad = null,
   fleetNotice = null,
+  ownedHardwareUpgrades = [],
   onToggleNetwork,
   onLoginAccount,
   onLogoutAccount,
   onInstallSoftware,
+  onInstallHardwareUpgrade,
   onLaunchSoftware,
   onStopProcess,
   onQueueDownload,
@@ -612,7 +620,7 @@ export function DesktopShellOverlay({
       );
     }
 
-    // System Monitor, Processes, Downloads & Software Center
+    // System Monitor, Processes, Hardware Upgrades, Downloads & Software Center
     const runningProcs = terminal ? Object.values(terminal.processes) : [];
     const downloadJobs = terminal ? Object.values(terminal.downloads) : [];
 
@@ -641,6 +649,29 @@ export function DesktopShellOverlay({
 
         {terminal && (
           <>
+            {terminal.ownership === "personal" &&
+              ownedHardwareUpgrades.length > 0 &&
+              onInstallHardwareUpgrade && (
+                <div className="desktop-sys-section">
+                  <strong>Hardware &amp; OS Upgrades (In Backpack)</strong>
+                  {ownedHardwareUpgrades.map((upgradeId) => {
+                    const def = getHardwareUpgradeDefinition(upgradeId);
+                    return (
+                      <div key={upgradeId} className="desktop-sys-row">
+                        <span>{def.displayName}</span>
+                        <button
+                          type="button"
+                          className="inventory-action"
+                          onClick={() => onInstallHardwareUpgrade(upgradeId)}
+                        >
+                          Install Part
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
             <div className="desktop-sys-section">
               <strong>Running Processes ({runningProcs.length})</strong>
               {runningProcs.length === 0 ? (

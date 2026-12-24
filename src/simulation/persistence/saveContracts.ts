@@ -24,6 +24,10 @@ import {
   type WorldClockState,
 } from "../clock/worldClock";
 import type { CanonicalSimulationState } from "../engine/SimulationEngine";
+import {
+  createInitialNeedsState,
+  type PlayerNeedsState,
+} from "../needsAndMood";
 
 export const SAVE_NAMESPACE = "away-message-0" as const;
 export const CURRENT_SAVE_SCHEMA_VERSION = 1 as const;
@@ -53,6 +57,8 @@ export interface SaveSimulationSnapshotV1 {
   readonly relationships?: readonly RelationshipState[];
   readonly studentRank?: number | null;
   readonly completedExamDays?: readonly number[];
+  readonly playerNeeds?: PlayerNeedsState;
+  readonly ownedHardwareUpgrades?: readonly string[];
 }
 
 export interface SaveDocumentV1 {
@@ -101,6 +107,46 @@ function isValidClockSpeed(value: unknown): value is ClockSpeedMultiplier {
 
 function isCleanId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && !value.includes(":");
+}
+
+function clampMetric(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function parsePlayerNeeds(raw: unknown): PlayerNeedsState | null {
+  if (raw === undefined) {
+    return createInitialNeedsState();
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const fields = ["energy", "hunger", "stress", "focus", "social"] as const;
+  for (const key of fields) {
+    const v = raw[key];
+    if (typeof v !== "number" || !Number.isFinite(v)) {
+      return null;
+    }
+  }
+  return {
+    energy: clampMetric(raw.energy as number),
+    hunger: clampMetric(raw.hunger as number),
+    stress: clampMetric(raw.stress as number),
+    focus: clampMetric(raw.focus as number),
+    social: clampMetric(raw.social as number),
+  };
+}
+
+function parseOwnedHardwareUpgrades(raw: unknown): readonly string[] | null {
+  if (raw === undefined) {
+    return [];
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  if (!raw.every((id) => isCleanId(id))) {
+    return null;
+  }
+  return [...(raw as string[])];
 }
 
 function parseItemLocation(raw: unknown): ItemLocation | null {
@@ -371,6 +417,10 @@ export function createSaveDocument(
   state: CanonicalSimulationState,
   slotId = DEFAULT_SAVE_SLOT_ID,
   savedAtIso = new Date().toISOString(),
+  extras?: {
+    readonly playerNeeds?: PlayerNeedsState;
+    readonly ownedHardwareUpgrades?: readonly string[];
+  },
 ): SaveDocument {
   if (!isValidSlotId(slotId)) {
     throw new Error(
@@ -416,6 +466,12 @@ export function createSaveDocument(
       relationships: state.relationships.map((rel) => ({ ...rel })),
       studentRank: state.studentRank,
       completedExamDays: [...state.completedExamDays],
+      playerNeeds: extras?.playerNeeds
+        ? { ...extras.playerNeeds }
+        : createInitialNeedsState(),
+      ownedHardwareUpgrades: extras?.ownedHardwareUpgrades
+        ? [...extras.ownedHardwareUpgrades]
+        : [],
     },
   };
 }
@@ -488,13 +544,19 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
   const parcels = parseParcels(raw.simulation.parcels);
   const protagonist = parseProtagonist(raw.simulation.protagonist);
   const relationships = parseRelationships(raw.simulation.relationships);
+  const playerNeeds = parsePlayerNeeds(raw.simulation.playerNeeds);
+  const ownedHardwareUpgrades = parseOwnedHardwareUpgrades(
+    raw.simulation.ownedHardwareUpgrades,
+  );
 
   if (
     !itemInstances ||
     !shopStock ||
     !parcels ||
     !protagonist ||
-    !relationships
+    !relationships ||
+    !playerNeeds ||
+    !ownedHardwareUpgrades
   ) {
     return null;
   }
@@ -588,6 +650,8 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       relationships,
       studentRank,
       completedExamDays,
+      playerNeeds,
+      ownedHardwareUpgrades,
     },
   };
 }

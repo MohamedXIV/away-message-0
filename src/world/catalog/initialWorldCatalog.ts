@@ -39,6 +39,18 @@ export const INITIAL_WORLD_ASSET_HINTS: readonly WorldAssetHint[] = [
     accentHex: "#2f5951",
   },
   {
+    assetId: "backdrop_neighborhood_internet_cafe",
+    kind: "backdrop",
+    label: "Neighborhood — NetPulse Internet Café & PC Parts",
+    accentHex: "#24344d",
+  },
+  {
+    assetId: "backdrop_internet_cafe_pc_focus",
+    kind: "backdrop",
+    label: "NetPulse — Public Booth #4",
+    accentHex: "#1c2d4a",
+  },
+  {
     assetId: "backdrop_neighborhood_bus_stop",
     kind: "backdrop",
     label: "Neighborhood — Corner Bus Stop",
@@ -215,7 +227,7 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
       placeId: "place_neighborhood",
       districtId: "district_residential",
       displayName: "Neighborhood",
-      summary: "Quiet residential street with the Corner Mart and Route 1 bus stop.",
+      summary: "Residential street with Corner Mart, NetPulse Internet Café, and Route 1 bus stop.",
       defaultMode: "2d_vn",
       defaultViewId: "view_neighborhood_street",
       connectedPlaceIds: ["place_home", "place_school"],
@@ -228,6 +240,11 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
         {
           spaceId: "space_neighborhood_corner_mart",
           label: "Corner Mart Interior",
+          indoor: true,
+        },
+        {
+          spaceId: "space_neighborhood_internet_cafe",
+          label: "NetPulse Internet Café & PC Parts",
           indoor: true,
         },
         {
@@ -267,9 +284,16 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
               },
             },
             {
+              hotspotId: "hotspot_street_to_internet_cafe",
+              label: "Enter NetPulse Café & PC Parts",
+              bounds: { x: 0.42, y: 0.2, width: 0.22, height: 0.2 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_neighborhood_internet_cafe" },
+            },
+            {
               hotspotId: "hotspot_street_to_bus_stop",
               label: "Walk to Bus Stop",
-              bounds: { x: 0.36, y: 0.4, width: 0.2, height: 0.32 },
+              bounds: { x: 0.36, y: 0.44, width: 0.2, height: 0.28 },
               cursorHint: "travel",
               target: { kind: "view", viewId: "view_neighborhood_bus_stop" },
             },
@@ -311,6 +335,51 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
               bounds: { x: 0.08, y: 0.38, width: 0.18, height: 0.42 },
               cursorHint: "travel",
               target: { kind: "view", viewId: "view_neighborhood_street" },
+            },
+          ],
+        },
+        {
+          viewId: "view_neighborhood_internet_cafe",
+          spaceId: "space_neighborhood_internet_cafe",
+          label: "NetPulse Café & PC Parts",
+          backdropAssetId: "backdrop_neighborhood_internet_cafe",
+          supportedModes: ["2d_vn"],
+          anchors: [
+            {
+              anchorId: "anchor_internet_cafe_booth",
+              label: "PC Booth #4",
+              role: "character_slot",
+              x: 0.5,
+              y: 0.66,
+            },
+          ],
+          stations: [
+            {
+              stationId: "station_internet_cafe_counter",
+              label: "PC Parts Counter",
+              kind: "shop_counter",
+            },
+            {
+              stationId: "station_internet_cafe_pc",
+              label: "NetPulse Public Booth #4",
+              kind: "computer_terminal",
+              focusTargetId: "focus_internet_cafe_pc",
+            },
+          ],
+          hotspots: [
+            {
+              hotspotId: "hotspot_internet_cafe_to_street",
+              label: "Exit to Street",
+              bounds: { x: 0.08, y: 0.38, width: 0.18, height: 0.42 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_neighborhood_street" },
+            },
+            {
+              hotspotId: "hotspot_internet_cafe_to_pc",
+              label: "Sit at Public Booth #4",
+              bounds: { x: 0.64, y: 0.42, width: 0.24, height: 0.32 },
+              cursorHint: "inspect",
+              target: { kind: "focus", focusId: "focus_internet_cafe_pc" },
             },
           ],
         },
@@ -359,7 +428,15 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
           ],
         },
       ],
-      focusTargets: [],
+      focusTargets: [
+        {
+          focusId: "focus_internet_cafe_pc",
+          label: "NetPulse Public Booth #4",
+          backdropAssetId: "backdrop_internet_cafe_pc_focus",
+          parentViewId: "view_neighborhood_internet_cafe",
+          stationId: "station_internet_cafe_pc",
+        },
+      ],
     },
     {
       placeId: "place_school",
