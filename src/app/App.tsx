@@ -2,6 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
+import {
+  advancePcFleetClock,
+  beginPageLoadInFleet,
+  connectTerminalNetwork,
+  createInitialPcFleetState,
+  disconnectTerminalNetwork,
+  installSoftwareInFleet,
+  launchSoftwareInFleet,
+  loginTerminalAccount,
+  logoutTerminalAccount,
+  queueDownloadInFleet,
+  resolveTerminalIdForFocus,
+  stopProcessInFleet,
+  type PcFleetState,
+} from "../computer/pcFleetController";
+import { CONNECTION_TIERS } from "../computer/progressiveInternet";
 import type { DesktopState } from "../desktop/contracts";
 import { createInitialDesktopState } from "../desktop/desktopReducer";
 import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
@@ -88,8 +104,14 @@ export function App() {
   const [hud, setHud] = useState<HudProjection | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
-  const [desktopState, setDesktopState] = useState<DesktopState>(() =>
-    createInitialDesktopState("on"),
+  const [desktopByTerminal, setDesktopByTerminal] = useState<
+    Record<string, DesktopState>
+  >(() => ({
+    terminal_home_desk: createInitialDesktopState("on"),
+    terminal_school_library: createInitialDesktopState("on"),
+  }));
+  const [pcFleet, setPcFleet] = useState<PcFleetState>(() =>
+    createInitialPcFleetState(450),
   );
   const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
     DEFAULT_ACCESSIBILITY_PREFERENCES,
@@ -107,6 +129,9 @@ export function App() {
 
     const unsubscribe = client.subscribeHud((projection) => {
       setHud(projection);
+      setPcFleet((prev) =>
+        advancePcFleetClock(prev, projection.clock.totalGameMinutes),
+      );
     });
     client.start();
 
@@ -153,16 +178,11 @@ export function App() {
     [hud?.activePlaceId, hud?.activeFocusId],
   );
 
-  const isAtComputerStation =
-    activeFocus?.focusId === "focus_home_desk" ||
-    activeFocus?.focusId === "focus_school_library_pc";
-
-  // Physical Proximity Law: close CRT monitor if player leaves the computer station
-  useEffect(() => {
-    if (desktopOpen && !isAtComputerStation) {
-      setDesktopOpen(false);
-    }
-  }, [desktopOpen, isAtComputerStation]);
+  const activeTerminalId = resolveTerminalIdForFocus(activeFocus?.focusId ?? null);
+  const activeTerminal = activeTerminalId
+    ? pcFleet.terminals[activeTerminalId]
+    : undefined;
+  const isDesktopVisible = desktopOpen && activeTerminal !== undefined;
 
   // Sync spatial ambience whenever space or hour changes
   useEffect(() => {
@@ -226,6 +246,7 @@ export function App() {
       }
 
       audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      setDesktopOpen(false);
 
       switch (hotspot.target.kind) {
         case "view":
@@ -389,7 +410,7 @@ export function App() {
       ) : (
         <>
           {/* In-Scene Clickable Hotspots */}
-          {hud && activePlace && !desktopOpen && (
+          {hud && activePlace && !isDesktopVisible && (
             <div className="vn-hotspots-layer" aria-label="Scene interactions">
               {!activeFocus &&
                 activeView?.hotspots.map((hotspot) => {
@@ -424,20 +445,21 @@ export function App() {
                 })}
 
               {/* Physical Proximity: PC can ONLY be powered on at physical computer stations */}
-              {isAtComputerStation && (
+              {activeTerminal && (
                 <button
                   type="button"
                   className="vn-hotspot-pin vn-hotspot-pin--accent"
                   style={{ left: "44%", top: "44%" }}
                   onClick={() => {
+                    audioRef.current?.setOsSoundScheme(activeTerminal.hardware.osId);
                     audioRef.current?.playCue("cue_os_boot", "os_ui");
                     setDesktopOpen(true);
                   }}
                 >
                   <span className="vn-hotspot-pin__dot" />
                   <span className="vn-hotspot-pin__label">
-                    {activeFocus?.focusId === "focus_school_library_pc"
-                      ? "Log In on Library PC"
+                    {activeTerminal.ownership === "public"
+                      ? "Use Campus Library PC"
                       : "Power On Desk PC"}
                   </span>
                 </button>
@@ -472,7 +494,7 @@ export function App() {
           )}
 
           {/* Expressive Anime Character Sprites Standing in Scene */}
-          {hud && !desktopOpen && hud.narrative.presentNpcs.length > 0 && (
+          {hud && !isDesktopVisible && hud.narrative.presentNpcs.length > 0 && (
             <div className="vn-characters-layer" aria-label="Characters in scene">
               {hud.narrative.presentNpcs.map((npc) => {
                 const isTalking = activeDialogue?.npcId === npc.npcId;
@@ -639,20 +661,23 @@ export function App() {
           )}
 
           {/* Floating Notice Toast */}
-          {hud?.lastNotice && !activeDialogue && !desktopOpen && (
+          {hud?.lastNotice && !activeDialogue && !isDesktopVisible && (
             <div className="vn-toast" role="status">
               {hud.lastNotice}
             </div>
           )}
 
           {/* Subtle Bottom-Left View/Focus Navigation Strip */}
-          {hud && activePlace && !activeDialogue && !desktopOpen && (
+          {hud && activePlace && !activeDialogue && !isDesktopVisible && (
             <div className="vn-view-strip" aria-label="Room views">
               {activeFocus ? (
                 <button
                   type="button"
                   className="vn-view-btn vn-view-btn--active"
-                  onClick={() => simulationRef.current?.exitFocus()}
+                  onClick={() => {
+                    setDesktopOpen(false);
+                    simulationRef.current?.exitFocus();
+                  }}
                 >
                   {`← Step Back from ${activeFocus.label}`}
                 </button>
@@ -678,7 +703,7 @@ export function App() {
           )}
 
           {/* Classic Bottom 2D Visual Novel Dialogue Box */}
-          {activeDialogue && !desktopOpen && (
+          {activeDialogue && !isDesktopVisible && (
             <section
               className="vn-dialogue-overlay"
               aria-label="Character dialogue"
@@ -735,21 +760,103 @@ export function App() {
           )}
 
           {/* Diegetic 2005 CRT Monitor Frame (only when physically at a computer station) */}
-          {desktopOpen && hud && isAtComputerStation && (
+          {isDesktopVisible && hud && activeTerminal && activeTerminalId && (
             <div className="vn-crt-modal" role="dialog" aria-label="2005 Desktop PC">
               <div className="vn-crt-bezel">
                 <div className="vn-crt-screen">
                   <DesktopShellOverlay
-                    state={desktopState}
+                    state={
+                      desktopByTerminal[activeTerminalId] ??
+                      createInitialDesktopState("on")
+                    }
                     formattedTime={hud.clock.formattedTime}
                     currentDay={hud.clock.dayNumber}
-                    onStateChange={setDesktopState}
+                    terminal={activeTerminal}
+                    isNetworkConnected={
+                      pcFleet.connectedByTerminalId[activeTerminalId] ?? false
+                    }
+                    activePageLoad={
+                      pcFleet.activePageLoadByTerminalId[activeTerminalId] ?? null
+                    }
+                    fleetNotice={pcFleet.lastNotice}
+                    onStateChange={(nextDesktop) =>
+                      setDesktopByTerminal((prev) => ({
+                        ...prev,
+                        [activeTerminalId]: nextDesktop,
+                      }))
+                    }
                     onExitDesktop={() => setDesktopOpen(false)}
+                    onToggleNetwork={() => {
+                      const currentlyConnected =
+                        pcFleet.connectedByTerminalId[activeTerminalId] ?? false;
+                      const tier =
+                        CONNECTION_TIERS[activeTerminal.hardware.connectionTierId];
+                      if (!currentlyConnected && tier?.requiresDialupHandshake) {
+                        audioRef.current?.playCue("cue_dialup_handshake", "os_ui");
+                      }
+                      setPcFleet((prev) =>
+                        currentlyConnected
+                          ? disconnectTerminalNetwork(prev, activeTerminalId)
+                          : connectTerminalNetwork(prev, activeTerminalId),
+                      );
+                    }}
+                    onLoginAccount={(handle) =>
+                      setPcFleet((prev) =>
+                        loginTerminalAccount(prev, activeTerminalId, handle),
+                      )
+                    }
+                    onLogoutAccount={() =>
+                      setPcFleet((prev) =>
+                        logoutTerminalAccount(prev, activeTerminalId),
+                      )
+                    }
+                    onInstallSoftware={(softwareId) => {
+                      audioRef.current?.playCue("cue_hdd_chirp", "os_ui");
+                      setPcFleet((prev) =>
+                        installSoftwareInFleet(
+                          prev,
+                          activeTerminalId,
+                          softwareId,
+                          hud.clock.totalGameMinutes,
+                        ),
+                      );
+                    }}
+                    onLaunchSoftware={(softwareId) => {
+                      audioRef.current?.playCue("cue_window_open", "os_ui");
+                      setPcFleet((prev) =>
+                        launchSoftwareInFleet(
+                          prev,
+                          activeTerminalId,
+                          softwareId,
+                          hud.clock.totalGameMinutes,
+                        ),
+                      );
+                    }}
+                    onStopProcess={(processId) =>
+                      setPcFleet((prev) =>
+                        stopProcessInFleet(prev, activeTerminalId, processId),
+                      )
+                    }
+                    onQueueDownload={(softwareId) =>
+                      setPcFleet((prev) =>
+                        queueDownloadInFleet(
+                          prev,
+                          activeTerminalId,
+                          softwareId,
+                          hud.clock.totalGameMinutes,
+                        ),
+                      )
+                    }
+                    onNavigateUrl={(url) =>
+                      setPcFleet((prev) =>
+                        beginPageLoadInFleet(prev, activeTerminalId, url),
+                      )
+                    }
                   />
                 </div>
                 <div className="vn-crt-chin">
                   <span className="vn-crt-brand">
-                    {activeFocus?.focusId === "focus_school_library_pc"
+                    {activeTerminal.ownership === "public"
                       ? "CAMPUS LIBRARY TERMINAL #2 · ORION 4.8"
                       : "HOMETOWN CRT · ORION 5.0"}
                   </span>
@@ -822,6 +929,7 @@ export function App() {
                               : "vn-action-btn"
                           }
                           onClick={() => {
+                            setDesktopOpen(false);
                             simulationRef.current?.travelToPlace(
                               place.placeId,
                               place.defaultViewId,
@@ -853,6 +961,7 @@ export function App() {
                           type="button"
                           className="vn-action-btn"
                           onClick={() => {
+                            setDesktopOpen(false);
                             simulationRef.current?.takeBus(
                               quote.lineId,
                               quote.toStopId,

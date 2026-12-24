@@ -1,5 +1,16 @@
 import { useState, type MouseEvent } from "react";
 
+import { getOsProfile } from "../../computer/osGenerations";
+import {
+  INITIAL_SOFTWARE_CATALOG,
+  checkSoftwareCompatibility,
+  computeTerminalResourceSnapshot,
+  type ComputerTerminal,
+} from "../../computer/pcSimulator";
+import {
+  CONNECTION_TIERS,
+  type ProgressivePageLoadState,
+} from "../../computer/progressiveInternet";
 import type { MessengerPresence } from "../comms";
 import type { DesktopState, DesktopWindow } from "../contracts";
 import {
@@ -36,6 +47,18 @@ export interface DesktopShellOverlayProps {
   readonly currentDay: number;
   readonly onStateChange: (next: DesktopState) => void;
   readonly onExitDesktop: () => void;
+  readonly terminal?: ComputerTerminal;
+  readonly isNetworkConnected?: boolean;
+  readonly activePageLoad?: ProgressivePageLoadState | null;
+  readonly fleetNotice?: string | null;
+  readonly onToggleNetwork?: () => void;
+  readonly onLoginAccount?: (handle: string) => void;
+  readonly onLogoutAccount?: () => void;
+  readonly onInstallSoftware?: (softwareId: string) => void;
+  readonly onLaunchSoftware?: (softwareId: string) => void;
+  readonly onStopProcess?: (processId: string) => void;
+  readonly onQueueDownload?: (softwareId: string) => void;
+  readonly onNavigateUrl?: (url: string) => void;
 }
 
 const PRESENCE_OPTIONS: readonly MessengerPresence[] = [
@@ -50,6 +73,18 @@ export function DesktopShellOverlay({
   currentDay,
   onStateChange,
   onExitDesktop,
+  terminal,
+  isNetworkConnected = true,
+  activePageLoad = null,
+  fleetNotice = null,
+  onToggleNetwork,
+  onLoginAccount,
+  onLogoutAccount,
+  onInstallSoftware,
+  onLaunchSoftware,
+  onStopProcess,
+  onQueueDownload,
+  onNavigateUrl,
 }: DesktopShellOverlayProps) {
   const [contextIconId, setContextIconId] = useState<string | null>(null);
   const [draftNoteName, setDraftNoteName] = useState("");
@@ -60,12 +95,29 @@ export function DesktopShellOverlay({
   const [emailTo, setEmailTo] = useState("Classmate (Study Partner)");
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
+  const [loginHandleDraft, setLoginHandleDraft] = useState("senior_2005");
 
   const visibleWindows = [...state.windows]
     .filter((win) => !win.minimized)
     .sort((a, b) => a.zIndex - b.zIndex);
 
   const usedBytes = getUsedDiskBytes(state.files);
+  const osProfile = terminal ? getOsProfile(terminal.hardware.osId) : null;
+  const connectionTier = terminal
+    ? CONNECTION_TIERS[terminal.hardware.connectionTierId]
+    : null;
+  const resources = terminal ? computeTerminalResourceSnapshot(terminal) : null;
+
+  const requiresAccountLogin =
+    terminal !== undefined &&
+    terminal.ownership === "public" &&
+    terminal.accountSession.activeAccountHandle === null;
+
+  const navigateWithSim = (nextState: DesktopState): void => {
+    setUrlInput(nextState.browser.currentUrl);
+    onStateChange(nextState);
+    onNavigateUrl?.(nextState.browser.currentUrl);
+  };
 
   const handleIconContextMenu = (
     event: MouseEvent<HTMLButtonElement>,
@@ -76,6 +128,34 @@ export function DesktopShellOverlay({
     setContextIconId(iconId);
   };
 
+  const renderPublicLoginGate = (serviceLabel: string) => (
+    <div className="desktop-login-gate">
+      <p>
+        <strong>{`${serviceLabel} — Public Terminal Sign-In Required`}</strong>
+      </p>
+      <p className="desktop-hint">
+        This is a shared public computer. Sign in to your online account to
+        access your messages, and remember to sign out before leaving.
+      </p>
+      <div className="desktop-explorer__new">
+        <input
+          type="text"
+          className="desktop-input"
+          value={loginHandleDraft}
+          onChange={(event) => setLoginHandleDraft(event.target.value)}
+          placeholder="Account handle..."
+        />
+        <button
+          type="button"
+          className="clock-button clock-button--active"
+          onClick={() => onLoginAccount?.(loginHandleDraft)}
+        >
+          Sign In
+        </button>
+      </div>
+    </div>
+  );
+
   const renderWindowBody = (win: DesktopWindow) => {
     if (win.appId === "app_file_explorer") {
       const folderId = win.folderId ?? DESKTOP_ROOT_FOLDER_ID;
@@ -83,6 +163,11 @@ export function DesktopShellOverlay({
         (node) => node.fileId === folderId,
       );
       const children = listFolderChildren(state.files, folderId);
+      const vfsFiles = terminal
+        ? Object.values(terminal.vfs.entries).filter(
+            (entry) => entry.kind === "file" && entry.source === "download",
+          )
+        : [];
 
       return (
         <div className="desktop-explorer">
@@ -131,6 +216,15 @@ export function DesktopShellOverlay({
                   {node.kind === "folder" ? "Folder" : `${node.sizeBytes} B`}
                 </span>
               </button>
+            ))}
+            {vfsFiles.map((entry) => (
+              <div key={entry.path} className="desktop-file-row">
+                <span>[DL]</span>
+                <span>{entry.name}</span>
+                <span className="desktop-file-row__meta">
+                  {`${Math.round(entry.sizeBytes / 1_000_000)} MB`}
+                </span>
+              </div>
             ))}
           </div>
           <div className="desktop-explorer__new">
@@ -220,11 +314,7 @@ export function DesktopShellOverlay({
               type="button"
               className="clock-button"
               disabled={!canBack}
-              onClick={() => {
-                const next = browserGoBack(state);
-                setUrlInput(next.browser.currentUrl);
-                onStateChange(next);
-              }}
+              onClick={() => navigateWithSim(browserGoBack(state))}
             >
               Back
             </button>
@@ -232,25 +322,18 @@ export function DesktopShellOverlay({
               type="button"
               className="clock-button"
               disabled={!canForward}
-              onClick={() => {
-                const next = browserGoForward(state);
-                setUrlInput(next.browser.currentUrl);
-                onStateChange(next);
-              }}
+              onClick={() => navigateWithSim(browserGoForward(state))}
             >
               Fwd
             </button>
             <button
               type="button"
               className="clock-button"
-              onClick={() => {
-                const next = navigateBrowserSingleClick(
-                  state,
-                  DEFAULT_BROWSER_HOME_URL,
-                );
-                setUrlInput(next.browser.currentUrl);
-                onStateChange(next);
-              }}
+              onClick={() =>
+                navigateWithSim(
+                  navigateBrowserSingleClick(state, DEFAULT_BROWSER_HOME_URL),
+                )
+              }
             >
               Home
             </button>
@@ -263,46 +346,84 @@ export function DesktopShellOverlay({
             <button
               type="button"
               className="clock-button"
-              onClick={() => {
-                const next = navigateBrowserSingleClick(state, urlInput);
-                setUrlInput(next.browser.currentUrl);
-                onStateChange(next);
-              }}
+              onClick={() =>
+                navigateWithSim(navigateBrowserSingleClick(state, urlInput))
+              }
             >
               Go
             </button>
           </div>
-          <div className="desktop-webpage">
-            <p className="desktop-hint">{resolved.page.categoryLabel}</p>
-            <h4>{resolved.page.title}</h4>
-            {resolved.page.bodyLines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            <div className="nav-bar__group">
-              {resolved.page.links.map((link) => (
+
+          {!isNetworkConnected ? (
+            <div className="desktop-webpage">
+              <h4>Offline — No Network Connection</h4>
+              <p>
+                {connectionTier?.requiresDialupHandshake
+                  ? `Your ${connectionTier.displayName} is currently disconnected.`
+                  : "Network cable or campus link is disconnected."}
+              </p>
+              {onToggleNetwork && (
                 <button
-                  key={link.linkId}
                   type="button"
-                  className="desktop-weblink"
-                  onClick={() => {
-                    const next = navigateBrowserSingleClick(
-                      state,
-                      link.targetUrl,
-                    );
-                    setUrlInput(next.browser.currentUrl);
-                    onStateChange(next);
-                  }}
+                  className="clock-button clock-button--active"
+                  onClick={onToggleNetwork}
                 >
-                  {link.label}
+                  {connectionTier?.requiresDialupHandshake
+                    ? "Dial Up 56k Modem"
+                    : "Connect Network"}
                 </button>
-              ))}
+              )}
             </div>
-          </div>
+          ) : (
+            <div className="desktop-webpage">
+              <div className="desktop-net-status">
+                <span>{connectionTier?.displayName ?? "Connected"}</span>
+                <span>
+                  {activePageLoad
+                    ? activePageLoad.fromCache
+                      ? "Cached"
+                      : activePageLoad.status === "complete"
+                        ? "Loaded"
+                        : activePageLoad.status === "loading_text"
+                          ? "Loading text..."
+                          : activePageLoad.status === "loading_assets"
+                            ? "Loading images..."
+                            : "Unsupported Browser"
+                    : "Ready"}
+                </span>
+              </div>
+              <p className="desktop-hint">{resolved.page.categoryLabel}</p>
+              <h4>{resolved.page.title}</h4>
+              {resolved.page.bodyLines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <div className="nav-bar__group">
+                {resolved.page.links.map((link) => (
+                  <button
+                    key={link.linkId}
+                    type="button"
+                    className="desktop-weblink"
+                    onClick={() =>
+                      navigateWithSim(
+                        navigateBrowserSingleClick(state, link.targetUrl),
+                      )
+                    }
+                  >
+                    {link.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       );
     }
 
     if (win.appId === "app_messenger") {
+      if (requiresAccountLogin) {
+        return renderPublicLoginGate("Away Messenger");
+      }
+
       const activeThread =
         state.messenger.threads.find(
           (t) => t.threadId === state.messenger.activeThreadId,
@@ -403,6 +524,10 @@ export function DesktopShellOverlay({
     }
 
     if (win.appId === "app_email") {
+      if (requiresAccountLogin) {
+        return renderPublicLoginGate("Hometown Mail");
+      }
+
       const selected = state.email.messages.find(
         (m) => m.emailId === state.email.selectedEmailId,
       );
@@ -421,7 +546,13 @@ export function DesktopShellOverlay({
                 }
                 onClick={() => onStateChange(selectEmail(state, msg.emailId))}
               >
-                <span>{msg.folder === "sent" ? "[SENT]" : msg.read ? "[READ]" : "[NEW]"}</span>
+                <span>
+                  {msg.folder === "sent"
+                    ? "[SENT]"
+                    : msg.read
+                      ? "[READ]"
+                      : "[NEW]"}
+                </span>
                 <span>{msg.subject}</span>
                 <span className="desktop-file-row__meta">{msg.fromLabel}</span>
               </button>
@@ -481,25 +612,179 @@ export function DesktopShellOverlay({
       );
     }
 
+    // System Monitor, Processes, Downloads & Software Center
+    const runningProcs = terminal ? Object.values(terminal.processes) : [];
+    const downloadJobs = terminal ? Object.values(terminal.downloads) : [];
+
     return (
       <div className="desktop-sysinfo">
-        <p>{state.hardware.machineLabel}</p>
-        <p>{`CPU: ${state.hardware.cpuLabel}`}</p>
-        <p>{`Memory: ${state.hardware.ramMb} MB RAM (${state.windows.length}/${state.hardware.maxOpenWindows} windows)`}</p>
-        <p>{`Disk Used: ${usedBytes} / ${state.hardware.diskQuotaBytes} bytes`}</p>
+        <p>
+          <strong>{terminal?.displayName ?? state.hardware.machineLabel}</strong>
+          {osProfile ? ` · ${osProfile.displayName} (${osProfile.releaseYear})` : ""}
+        </p>
+        <p>{`CPU: ${terminal?.hardware.cpuLabel ?? state.hardware.cpuLabel}`}</p>
+        {resources ? (
+          <div className="desktop-resource-grid">
+            <span>{`RAM: ${resources.usedRamMb}/${resources.totalRamMb} MB`}</span>
+            <span>{`Pagefile: ${resources.pagefileUsedMb}/${resources.maxPagefileMb} MB`}</span>
+            <span>{`CPU: ${Math.round(resources.cpuUtilizationRatio * 100)}%`}</span>
+            <span>{`Bottleneck: ${resources.activeBottleneck}`}</span>
+          </div>
+        ) : (
+          <p>{`Memory: ${state.hardware.ramMb} MB RAM (${state.windows.length}/${state.hardware.maxOpenWindows} windows)`}</p>
+        )}
+        <p>
+          {terminal
+            ? `Disk Free: ${(terminal.hardware.freeDiskBytes / 1_000_000_000).toFixed(2)} GB`
+            : `Disk Used: ${usedBytes} / ${state.hardware.diskQuotaBytes} bytes`}
+        </p>
+
+        {terminal && (
+          <>
+            <div className="desktop-sys-section">
+              <strong>Running Processes ({runningProcs.length})</strong>
+              {runningProcs.length === 0 ? (
+                <p className="desktop-hint">Idle — only OS kernel services running.</p>
+              ) : (
+                runningProcs.map((proc) => (
+                  <div key={proc.processId} className="desktop-sys-row">
+                    <span>{`${proc.softwareId} (${proc.residentMemoryMb + proc.workingMemoryMb} MB)`}</span>
+                    {onStopProcess && (
+                      <button
+                        type="button"
+                        className="inventory-action"
+                        onClick={() => onStopProcess(proc.processId)}
+                      >
+                        End
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {downloadJobs.length > 0 && (
+              <div className="desktop-sys-section">
+                <strong>Downloads ({downloadJobs.length})</strong>
+                {downloadJobs.map((job) => {
+                  const pct = Math.round(
+                    (job.downloadedBytes / Math.max(1, job.totalBytes)) * 100,
+                  );
+                  return (
+                    <div key={job.jobId} className="desktop-sys-row">
+                      <span>{job.fileName}</span>
+                      <span>{`${pct}% (${job.status})`}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="desktop-sys-section">
+              <strong>Software Catalog</strong>
+              {INITIAL_SOFTWARE_CATALOG.map((soft) => {
+                const isInstalled = Boolean(
+                  terminal.installedSoftware[soft.softwareId],
+                );
+                const compatErrors = checkSoftwareCompatibility(soft, terminal);
+                return (
+                  <div key={soft.softwareId} className="desktop-sys-row">
+                    <span>{`${soft.name} ${soft.version}`}</span>
+                    <div className="nav-bar__group">
+                      {isInstalled ? (
+                        onLaunchSoftware && (
+                          <button
+                            type="button"
+                            className="inventory-action"
+                            onClick={() => onLaunchSoftware(soft.softwareId)}
+                          >
+                            Run
+                          </button>
+                        )
+                      ) : compatErrors.length > 0 ? (
+                        <span className="desktop-hint">
+                          {`Needs: ${compatErrors.join("/")}`}
+                        </span>
+                      ) : (
+                        <>
+                          {onQueueDownload && (
+                            <button
+                              type="button"
+                              className="inventory-action"
+                              onClick={() => onQueueDownload(soft.softwareId)}
+                            >
+                              DL
+                            </button>
+                          )}
+                          {onInstallSoftware && (
+                            <button
+                              type="button"
+                              className="inventory-action"
+                              onClick={() => onInstallSoftware(soft.softwareId)}
+                            >
+                              Install
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
     );
   };
 
+  const eraClass = terminal
+    ? `desktop-overlay desktop-overlay--${terminal.hardware.osId}`
+    : "desktop-overlay";
+
   return (
     <section
-      className="desktop-overlay"
+      className={eraClass}
       aria-label="In-world desktop computer"
       onClick={() => setContextIconId(null)}
     >
       <div className="desktop-overlay__topbar">
-        <span>{state.hardware.machineLabel}</span>
         <div className="nav-bar__group">
+          <span>{terminal?.displayName ?? state.hardware.machineLabel}</span>
+          {osProfile && (
+            <span className="desktop-badge">{osProfile.displayName}</span>
+          )}
+          {terminal && (
+            <span className="desktop-badge">
+              {terminal.ownership === "public" ? "Public PC" : "Personal PC"}
+            </span>
+          )}
+        </div>
+        <div className="nav-bar__group">
+          {terminal && onToggleNetwork && (
+            <button
+              type="button"
+              className={
+                isNetworkConnected
+                  ? "clock-button clock-button--active"
+                  : "clock-button"
+              }
+              onClick={onToggleNetwork}
+            >
+              {isNetworkConnected
+                ? `${connectionTier?.displayName ?? "Online"} ✓`
+                : "Connect Net"}
+            </button>
+          )}
+          {terminal && terminal.accountSession.activeAccountHandle && onLogoutAccount && (
+            <button
+              type="button"
+              className="clock-button"
+              onClick={onLogoutAccount}
+            >
+              {`Sign Out (${terminal.accountSession.activeAccountHandle})`}
+            </button>
+          )}
           {state.power === "on" ? (
             <button
               type="button"
@@ -647,8 +932,10 @@ export function DesktopShellOverlay({
             </div>
             <span className="clock-bar__time">{formattedTime}</span>
           </div>
-          {state.statusMessage && (
-            <p className="desktop-status">{state.statusMessage}</p>
+          {(fleetNotice ?? state.statusMessage) && (
+            <p className="desktop-status">
+              {fleetNotice ?? state.statusMessage}
+            </p>
           )}
         </div>
       )}
