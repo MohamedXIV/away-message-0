@@ -123,7 +123,7 @@ export const tests: readonly TestCase[] = [
     run: () => {
       const engine = new SimulationEngine(510);
       const save = createSaveDocument(
-        engine.getCanonicalState(),
+        engine.getState(),
         "slot_cafe_test",
         "2026-12-24T00:00:00.000Z",
         {
