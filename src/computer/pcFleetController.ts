@@ -1,4 +1,9 @@
 import {
+  applyHardwareUpgradeToTerminal,
+  getHardwareUpgradeDefinition,
+  type HardwareUpgradeId,
+} from "./hardwareUpgrades";
+import {
   INITIAL_SOFTWARE_CATALOG,
   applyDownloadBytesToTerminal,
   createInitialWorldTerminals,
@@ -28,6 +33,10 @@ export interface PcFleetState {
   readonly activePageLoadByTerminalId: Readonly<
     Record<string, ProgressivePageLoadState | null>
   >;
+  readonly ownedHardwareUpgrades: readonly HardwareUpgradeId[];
+  readonly installedUpgradesByTerminalId: Readonly<
+    Record<string, readonly HardwareUpgradeId[]>
+  >;
   readonly lastTickedGameMinute: number;
   readonly lastNotice: string | null;
 }
@@ -44,6 +53,9 @@ export function resolveTerminalIdForFocus(focusId: string | null): string | null
   }
   if (focusId === "focus_school_library_pc") {
     return "terminal_school_library";
+  }
+  if (focusId === "focus_internet_cafe_pc") {
+    return "terminal_internet_cafe";
   }
   return null;
 }
@@ -83,15 +95,18 @@ export function createInitialPcFleetState(startGameMinute = 450): PcFleetState {
   const cachedUrlsByTerminalId: Record<string, readonly string[]> = {};
   const activePageLoadByTerminalId: Record<string, ProgressivePageLoadState | null> =
     {};
+  const installedUpgradesByTerminalId: Record<string, readonly HardwareUpgradeId[]> =
+    {};
 
   for (const terminal of Object.values(terminals)) {
     const tier = CONNECTION_TIERS[terminal.hardware.connectionTierId];
-    // Dial-up requires explicit user connection; Campus T1 LAN is always connected
+    // Dial-up requires explicit user connection; Campus T1 LAN & DSL are always connected
     connectedByTerminalId[terminal.terminalId] = tier
       ? !tier.requiresDialupHandshake
       : false;
     cachedUrlsByTerminalId[terminal.terminalId] = [];
     activePageLoadByTerminalId[terminal.terminalId] = null;
+    installedUpgradesByTerminalId[terminal.terminalId] = [];
   }
 
   return {
@@ -99,8 +114,81 @@ export function createInitialPcFleetState(startGameMinute = 450): PcFleetState {
     connectedByTerminalId,
     cachedUrlsByTerminalId,
     activePageLoadByTerminalId,
+    ownedHardwareUpgrades: [],
+    installedUpgradesByTerminalId,
     lastTickedGameMinute: startGameMinute,
     lastNotice: null,
+  };
+}
+
+export function recordPurchasedHardwareUpgrade(
+  fleet: PcFleetState,
+  upgradeId: HardwareUpgradeId,
+): PcFleetState {
+  const def = getHardwareUpgradeDefinition(upgradeId);
+  if (fleet.ownedHardwareUpgrades.includes(upgradeId)) {
+    return {
+      ...fleet,
+      lastNotice: `You already carry ${def.displayName} in your backpack.`,
+    };
+  }
+  return {
+    ...fleet,
+    ownedHardwareUpgrades: [...fleet.ownedHardwareUpgrades, upgradeId],
+    lastNotice: `Bought ${def.displayName}. Return to your Bedroom Desk PC to install it.`,
+  };
+}
+
+export function installHardwareUpgradeInFleet(
+  fleet: PcFleetState,
+  terminalId: string,
+  upgradeId: HardwareUpgradeId,
+): PcFleetState {
+  const terminal = fleet.terminals[terminalId];
+  const def = getHardwareUpgradeDefinition(upgradeId);
+  if (!terminal) {
+    return fleet;
+  }
+  if (!fleet.ownedHardwareUpgrades.includes(upgradeId)) {
+    return {
+      ...fleet,
+      lastNotice: `You do not own ${def.displayName} yet. Visit NetPulse Café & PC Parts.`,
+    };
+  }
+
+  const res = applyHardwareUpgradeToTerminal(terminal, upgradeId);
+  if (!res.ok) {
+    return {
+      ...fleet,
+      lastNotice: `Cannot install ${def.displayName}: ${res.error}.`,
+    };
+  }
+
+  const remainingOwned = fleet.ownedHardwareUpgrades.filter(
+    (id) => id !== upgradeId,
+  );
+  const priorInstalled = fleet.installedUpgradesByTerminalId[terminalId] ?? [];
+  const nextConnected =
+    upgradeId === "upgrade_dsl_modem"
+      ? true
+      : (fleet.connectedByTerminalId[terminalId] ?? false);
+
+  return {
+    ...fleet,
+    terminals: {
+      ...fleet.terminals,
+      [terminalId]: res.value,
+    },
+    connectedByTerminalId: {
+      ...fleet.connectedByTerminalId,
+      [terminalId]: nextConnected,
+    },
+    ownedHardwareUpgrades: remainingOwned,
+    installedUpgradesByTerminalId: {
+      ...fleet.installedUpgradesByTerminalId,
+      [terminalId]: [...priorInstalled, upgradeId],
+    },
+    lastNotice: `Installed ${def.displayName} on ${terminal.displayName}.`,
   };
 }
 

@@ -645,6 +645,7 @@ export function createInitialWorldTerminals(): Readonly<
 > {
   const homeOs = getOsProfile("orion50");
   const libraryOs = getOsProfile("orion48");
+  const cafeOs = getOsProfile("orion60");
 
   let homePc: ComputerTerminal = {
     terminalId: "terminal_home_desk",
@@ -714,6 +715,40 @@ export function createInitialWorldTerminals(): Readonly<
     nextDownloadSeq: 1,
   };
 
+  let cafePc: ComputerTerminal = {
+    terminalId: "terminal_internet_cafe",
+    displayName: "NetPulse Public Booth #4",
+    ownership: "public",
+    placeId: "place_neighborhood",
+    stationId: "station_internet_cafe_pc",
+    power: "on",
+    hardware: {
+      machineLabel: "NetPulse Pro Rig 2005",
+      cpuLabel: "Pentium 4 3.0 GHz",
+      assembled: true,
+      osId: cafeOs.osId,
+      osMajor: cafeOs.osMajor,
+      ramMb: 512,
+      totalDiskBytes: 40_000_000_000,
+      freeDiskBytes: 32_000_000_000,
+      osReservedRamMb: cafeOs.osReservedRamMb,
+      maxPagefileMb: 1024,
+      cpuUnitsPerMinute: 180,
+      connectionTierId: "conn_dsl_512k",
+    },
+    vfs: createDefaultVirtualFs(0),
+    installedSoftware: {},
+    processes: {},
+    downloads: {},
+    accountSession: {
+      activeAccountHandle: null,
+      loggedInServices: [],
+      rememberedOnDevice: false,
+    },
+    nextProcessSeq: 1,
+    nextDownloadSeq: 1,
+  };
+
   const baseSoftwareIds = [
     "soft_net_navigator_2",
     "soft_away_messenger",
@@ -726,10 +761,21 @@ export function createInitialWorldTerminals(): Readonly<
     if (hRes.ok) homePc = hRes.value;
     const lRes = installSoftwareOnTerminal(libraryPc, def, 0);
     if (lRes.ok) libraryPc = lRes.value;
+    const cRes = installSoftwareOnTerminal(cafePc, def, 0);
+    if (cRes.ok) cafePc = cRes.value;
+  }
+
+  const nav3 = INITIAL_SOFTWARE_CATALOG.find(
+    (s) => s.softwareId === "soft_net_navigator_3",
+  );
+  if (nav3) {
+    const cNav3 = installSoftwareOnTerminal(cafePc, nav3, 0);
+    if (cNav3.ok) cafePc = cNav3.value;
   }
 
   return {
     [homePc.terminalId]: homePc,
     [libraryPc.terminalId]: libraryPc,
+    [cafePc.terminalId]: cafePc,
   };
 }

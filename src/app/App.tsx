@@ -4,16 +4,23 @@ import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
 import { createDefaultBrowserAudioBackend } from "../audio/webAudioBackend";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
 import {
+  HARDWARE_UPGRADE_CATALOG,
+  canBuyHardwareUpgradeInSpace,
+} from "../computer/hardwareUpgrades";
+import { getOsProfile } from "../computer/osGenerations";
+import {
   advancePcFleetClock,
   beginPageLoadInFleet,
   connectTerminalNetwork,
   createInitialPcFleetState,
   disconnectTerminalNetwork,
+  installHardwareUpgradeInFleet,
   installSoftwareInFleet,
   launchSoftwareInFleet,
   loginTerminalAccount,
   logoutTerminalAccount,
   queueDownloadInFleet,
+  recordPurchasedHardwareUpgrade,
   resolveTerminalIdForFocus,
   stopProcessInFleet,
   type PcFleetState,
@@ -124,10 +131,12 @@ export function App() {
   >(() => ({
     terminal_home_desk: createInitialDesktopState("on"),
     terminal_school_library: createInitialDesktopState("on"),
+    terminal_internet_cafe: createInitialDesktopState("on"),
   }));
   const [pcFleet, setPcFleet] = useState<PcFleetState>(() =>
     createInitialPcFleetState(450),
   );
+  const [hardwareSpendCents, setHardwareSpendCents] = useState(0);
   const [playerNeeds, setPlayerNeeds] = useState<PlayerNeedsState>(() =>
     createInitialNeedsState(),
   );
@@ -398,12 +407,17 @@ export function App() {
   );
   const firstPlaceContainer = placeContainers[0] ?? null;
 
-  // Physical Proximity Law: Corner Mart shopping is ONLY allowed inside Corner Mart interior
+  // Physical Proximity Law: Corner Mart & NetPulse PC Parts are ONLY accessible inside their interiors
   const insideCornerMart = canAccessFacilityInSpace({
     playerPlaceId: hud?.activePlaceId ?? null,
     playerSpaceId: activeSpace?.spaceId ?? null,
     requiredPlaceId: "place_neighborhood",
     requiredSpaceId: "space_neighborhood_corner_mart",
+  });
+
+  const insideInternetCafe = canBuyHardwareUpgradeInSpace({
+    playerPlaceId: hud?.activePlaceId ?? null,
+    playerSpaceId: activeSpace?.spaceId ?? null,
   });
 
   const accessibleShops = useMemo(() => {
@@ -412,6 +426,11 @@ export function App() {
       shop.shopId === "shop_corner_mart" ? insideCornerMart : true,
     );
   }, [hud, insideCornerMart]);
+
+  const effectiveCashCents = Math.max(
+    0,
+    (hud?.cashCents ?? 0) - hardwareSpendCents,
+  );
 
   const shellClassName = [
     "vn-game-root",
@@ -433,6 +452,9 @@ export function App() {
 
   const activeDialogue = hud?.narrative.activeDialogue ?? null;
   const featuredStorylet = availableStorylets[0] ?? null;
+  const activeOsDisplay = activeTerminal
+    ? getOsProfile(activeTerminal.hardware.osId).displayName
+    : "OrionOS";
 
   return (
     <main
@@ -557,7 +579,7 @@ export function App() {
                   <span className="vn-hotspot-pin__dot" />
                   <span className="vn-hotspot-pin__label">
                     {activeTerminal.ownership === "public"
-                      ? "Use Campus Library PC"
+                      ? `Use ${activeTerminal.displayName}`
                       : "Power On Desk PC"}
                   </span>
                 </button>
@@ -585,6 +607,20 @@ export function App() {
                   <span className="vn-hotspot-pin__dot" />
                   <span className="vn-hotspot-pin__label">
                     Checkout Counter &amp; Shifts
+                  </span>
+                </button>
+              )}
+
+              {!activeFocus && insideInternetCafe && (
+                <button
+                  type="button"
+                  className="vn-hotspot-pin vn-hotspot-pin--accent"
+                  style={{ left: "39%", top: "54%" }}
+                  onClick={() => toggleDrawer("actions")}
+                >
+                  <span className="vn-hotspot-pin__dot" />
+                  <span className="vn-hotspot-pin__label">
+                    PC Parts &amp; OrionOS 6.0 Counter
                   </span>
                 </button>
               )}
@@ -701,7 +737,7 @@ export function App() {
               <div className="vn-hud-pill vn-hud-pill--right">
                 <div className="vn-stats-cluster">
                   <span className="vn-stat-cash">
-                    {formatCurrencyCents(hud.cashCents)}
+                    {formatCurrencyCents(effectiveCashCents)}
                   </span>
                   <div
                     className="vn-energy-meter"
@@ -956,6 +992,7 @@ export function App() {
                       pcFleet.activePageLoadByTerminalId[activeTerminalId] ?? null
                     }
                     fleetNotice={pcFleet.lastNotice}
+                    ownedHardwareUpgrades={pcFleet.ownedHardwareUpgrades}
                     onStateChange={(nextDesktop) =>
                       setDesktopByTerminal((prev) => ({
                         ...prev,
@@ -998,6 +1035,21 @@ export function App() {
                         ),
                       );
                     }}
+                    onInstallHardwareUpgrade={(upgradeId) => {
+                      audioRef.current?.playCue(
+                        upgradeId === "upgrade_os_orion60"
+                          ? "cue_os_boot"
+                          : "cue_hdd_chirp",
+                        "os_ui",
+                      );
+                      setPcFleet((prev) =>
+                        installHardwareUpgradeInFleet(
+                          prev,
+                          activeTerminalId,
+                          upgradeId,
+                        ),
+                      );
+                    }}
                     onLaunchSoftware={(softwareId) => {
                       audioRef.current?.playCue("cue_window_open", "os_ui");
                       setPcFleet((prev) =>
@@ -1033,9 +1085,7 @@ export function App() {
                 </div>
                 <div className="vn-crt-chin">
                   <span className="vn-crt-brand">
-                    {activeTerminal.ownership === "public"
-                      ? "CAMPUS LIBRARY TERMINAL #2 · ORION 4.8"
-                      : "HOMETOWN CRT · ORION 5.0"}
+                    {`${activeTerminal.displayName.toUpperCase()} · ${activeOsDisplay.toUpperCase()}`}
                   </span>
                   <div className="vn-crt-controls">
                     <span className="vn-crt-led" />
@@ -1223,6 +1273,47 @@ export function App() {
                   </div>
                 )}
 
+                {insideInternetCafe && (
+                  <div className="vn-modal-section">
+                    <h3>NetPulse PC Parts &amp; OrionOS Counter</h3>
+                    <div className="vn-btn-grid">
+                      {HARDWARE_UPGRADE_CATALOG.map((part) => {
+                        const alreadyOwned =
+                          pcFleet.ownedHardwareUpgrades.includes(part.upgradeId);
+                        const installedHome = (
+                          pcFleet.installedUpgradesByTerminalId.terminal_home_desk ??
+                          []
+                        ).includes(part.upgradeId);
+                        const canAfford = effectiveCashCents >= part.priceCents;
+                        return (
+                          <button
+                            key={part.upgradeId}
+                            type="button"
+                            className="vn-action-btn"
+                            disabled={alreadyOwned || installedHome || !canAfford}
+                            onClick={() => {
+                              audioRef.current?.playCue("cue_cash_register", "sfx");
+                              setHardwareSpendCents((prev) => prev + part.priceCents);
+                              setPcFleet((prev) =>
+                                recordPurchasedHardwareUpgrade(prev, part.upgradeId),
+                              );
+                            }}
+                          >
+                            <strong>{part.displayName}</strong>
+                            <span>
+                              {installedHome
+                                ? "Installed on Home PC"
+                                : alreadyOwned
+                                  ? "In Backpack"
+                                  : `${formatCurrencyCents(part.priceCents)} · ${canAfford ? "Buy" : "Need Cash"}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {accessibleShops.length > 0 ? (
                   accessibleShops.map((shop) => (
                     <div key={shop.shopId} className="vn-modal-section">
@@ -1256,9 +1347,10 @@ export function App() {
                     </div>
                   ))
                 ) : (
-                  activePlace.placeId === "place_neighborhood" && (
+                  activePlace.placeId === "place_neighborhood" &&
+                  !insideInternetCafe && (
                     <p className="vn-modal-note">
-                      Step inside the Corner Mart to browse shelves or buy items.
+                      Step inside the Corner Mart or NetPulse Café &amp; PC Parts to browse shelves or buy gear.
                     </p>
                   )
                 )}
