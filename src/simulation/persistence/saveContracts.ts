@@ -120,7 +120,7 @@ function parsePlayerNeeds(raw: unknown): PlayerNeedsState | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const fields = ["energy", "hunger", "hygiene", "social", "stress", "focus"] as const;
+  const fields = ["energy", "hunger", "stress", "focus", "social"] as const;
   for (const key of fields) {
     const v = raw[key];
     if (typeof v !== "number" || !Number.isFinite(v)) {
@@ -130,10 +130,9 @@ function parsePlayerNeeds(raw: unknown): PlayerNeedsState | null {
   return {
     energy: clampMetric(raw.energy as number),
     hunger: clampMetric(raw.hunger as number),
-    hygiene: clampMetric(raw.hygiene as number),
-    social: clampMetric(raw.social as number),
     stress: clampMetric(raw.stress as number),
     focus: clampMetric(raw.focus as number),
+    social: clampMetric(raw.social as number),
   };
 }
 

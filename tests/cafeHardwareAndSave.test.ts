@@ -130,10 +130,9 @@ export const tests: readonly TestCase[] = [
           playerNeeds: {
             energy: 68,
             hunger: 52,
-            hygiene: 84,
-            social: 71,
             stress: 35,
             focus: 79,
+            social: 71,
           },
           ownedHardwareUpgrades: ["upgrade_ram_256mb", "upgrade_dsl_modem"],
         },
