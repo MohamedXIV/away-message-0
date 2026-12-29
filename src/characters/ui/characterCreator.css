@@ -1,0 +1,472 @@
+.vn-modal-card--wide:has(.cc-shell) {
+  padding: 0;
+  overflow: hidden;
+  max-height: 86vh;
+}
+
+.cc-shell,
+.cc-mirror-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: min(84vh, 720px);
+  max-height: 84vh;
+  background: #141210;
+  color: #f0e6d8;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.cc-mirror-card {
+  padding: 0;
+  border: 1px solid rgba(214, 169, 108, 0.28);
+}
+
+.cc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(240, 222, 196, 0.14);
+  background: #1b1714;
+}
+
+.cc-kicker {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c9a16f;
+  margin-bottom: 2px;
+}
+
+.cc-title {
+  margin: 0;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #f6ecde;
+}
+
+.cc-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-budget {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #dfc39a;
+  padding: 6px 10px;
+  border: 1px solid rgba(214, 169, 108, 0.25);
+  background: rgba(214, 169, 108, 0.08);
+}
+
+.cc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid rgba(240, 222, 196, 0.2);
+  background: #231e1a;
+  color: #f0e6d8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.cc-btn:hover:not(:disabled) {
+  background: #2f2822;
+  border-color: rgba(214, 169, 108, 0.45);
+}
+
+.cc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cc-btn--primary {
+  background: #c88742;
+  border-color: #d99b56;
+  color: #16110d;
+}
+
+.cc-btn--primary:hover:not(:disabled) {
+  background: #d99850;
+}
+
+.cc-btn--sm {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.cc-btn--active {
+  border-color: #d69d5a;
+  background: rgba(214, 157, 90, 0.2);
+  color: #f8e4c5;
+}
+
+.cc-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cc-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid rgba(240, 222, 196, 0.12);
+  background: radial-gradient(circle at 50% 35%, #2a231c 0%, #161310 78%);
+}
+
+.cc-stage-canvas-wrap {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cc-stage-canvas {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.cc-stage-controls {
+  padding: 12px 14px;
+  border-top: 1px solid rgba(240, 222, 196, 0.12);
+  background: #171411;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-stage-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cc-mini-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-mini-field span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #b7a896;
+}
+
+.cc-mini-field select {
+  background: #231e1a;
+  color: #f0e6d8;
+  border: 1px solid rgba(240, 222, 196, 0.2);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.cc-stage-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cc-stage-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: #b2a18d;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cc-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(240, 222, 196, 0.12);
+  background: #181411;
+}
+
+.cc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #b7a896;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-tab:hover {
+  color: #f0e6d8;
+}
+
+.cc-tab--active {
+  color: #f5dfb9;
+  border-bottom-color: #d69a55;
+  background: rgba(214, 154, 85, 0.08);
+}
+
+.cc-panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.cc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cc-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cc-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #cbb89d;
+}
+
+.cc-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #e9d7bf;
+}
+
+.cc-input {
+  padding: 9px 12px;
+  background: #221d19;
+  border: 1px solid rgba(240, 222, 196, 0.22);
+  color: #f6ecde;
+  font-size: 14px;
+}
+
+.cc-body-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.cc-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid rgba(240, 222, 196, 0.16);
+  background: #1d1915;
+  color: #e6dac8;
+  cursor: pointer;
+}
+
+.cc-choice-card strong {
+  font-size: 13px;
+}
+
+.cc-choice-card span {
+  font-size: 11px;
+  color: #a99883;
+}
+
+.cc-choice-card--active {
+  border-color: #d69a55;
+  background: rgba(214, 154, 85, 0.16);
+}
+
+.cc-color-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.cc-swatches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-swatch {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+
+.cc-swatch--active {
+  border-color: #f5dfb9;
+  outline: 2px solid #c88742;
+}
+
+.cc-part-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 8px;
+}
+
+.cc-part-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(240, 222, 196, 0.16);
+  background: #1d1915;
+  color: #efe4d4;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-part-btn small {
+  font-size: 11px;
+  color: #b49f86;
+}
+
+.cc-part-btn--active {
+  border-color: #d69a55;
+  background: rgba(214, 154, 85, 0.18);
+  color: #fff3e1;
+}
+
+.cc-part-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cc-tint-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #c5b49f;
+}
+
+.cc-tint-picker input[type="color"] {
+  width: 22px;
+  height: 20px;
+  border: 1px solid rgba(240, 222, 196, 0.24);
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.cc-attr-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-attr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #1d1915;
+  border: 1px solid rgba(240, 222, 196, 0.12);
+}
+
+.cc-attr-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-attr-name strong {
+  font-size: 13px;
+}
+
+.cc-attr-mod {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: #d8a665;
+}
+
+.cc-attr-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-step-btn {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(240, 222, 196, 0.22);
+  background: #28221d;
+  color: #f0e6d8;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cc-attr-val {
+  min-width: 24px;
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(224, 102, 92, 0.45);
+  background: rgba(224, 102, 92, 0.12);
+  color: #f7b7b0;
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .cc-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .cc-stage {
+    border-right: none;
+    border-bottom: 1px solid rgba(240, 222, 196, 0.12);
+  }
+}

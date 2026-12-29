@@ -18,6 +18,12 @@ const TEST_FILES = [
   "/tests/pcFleetLiveSim.test.ts",
   "/tests/needsWeatherAndInk.test.ts",
   "/tests/webAudioAndStorylets.test.ts",
+  "/tests/gameFlowAndVn.test.ts",
+  "/tests/sceneAnchorsAndPbr.test.ts",
+  "/tests/motelAndLayeredStage.test.ts",
+  "/tests/sceneAtmosphere.test.ts",
+  "/tests/sceneDiorama.test.ts",
+  "/tests/characterSystemAndStudio.test.ts",
 ];
 
 const server = await createServer({

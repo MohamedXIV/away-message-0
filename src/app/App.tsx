@@ -1,8 +1,35 @@
+import {
+  ArrowLeft,
+  BedDouble,
+  BookOpen,
+  Coffee,
+  DoorOpen,
+  Eye,
+  Flame,
+  Lamp,
+  Monitor,
+  Package,
+  Receipt,
+  Search,
+  Shirt,
+  ShoppingBag,
+  Sparkles,
+  Wind,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
 import { createDefaultBrowserAudioBackend } from "../audio/webAudioBackend";
+import { PROTAGONIST_CHARACTER_ID } from "../characters/initialCharacterCatalog";
+import { toLegacyNpcDefinitions } from "../characters/livingCharacterRoster";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
+import { WardrobeMirrorModal } from "../characters/ui/WardrobeMirrorModal";
+import { GameStudioOverlay } from "../studio/GameStudioOverlay";
+import {
+  loadStudioBundleFromStorage,
+  persistStudioBundleToStorage,
+  type GameStudioBundle,
+} from "../studio/studioStore";
 import {
   advancePcFleetClock,
   beginPageLoadInFleet,
@@ -30,28 +57,54 @@ import {
   type InkStoryletNode,
   type RealityEnvelope,
 } from "../narrative/realityEnvelope";
-import { BabylonViewport } from "../presentation/babylon/BabylonViewport";
+import { preloadCharacterPortraits } from "../presentation/characters/LayeredCharacterPuppet";
+import { CrtDesktopModal } from "../presentation/desktop/CrtDesktopModal";
+import { BusStopOverlay } from "../presentation/hud/BusStopOverlay";
+import { GameHud, type HudDrawerKey } from "../presentation/hud/GameHud";
+import { GraphicsSettingsPanel } from "../presentation/hud/GraphicsSettingsPanel";
+import {
+  SceneContextMenuLayer,
+  type SceneDotHotspot,
+} from "../presentation/hud/SceneContextMenu";
+import { StarlightCafeOverlay } from "../presentation/hud/StarlightCafeOverlay";
+import { TravelConfirmModal } from "../presentation/hud/TravelConfirmModal";
+import {
+  TravelLoadingOverlay,
+  type TravelOverlayPhase,
+} from "../presentation/hud/TravelLoadingOverlay";
+import {
+  TownMapModal,
+  preloadTownMapAsset,
+} from "../presentation/map/TownMapModal";
 import {
   DEFAULT_PRESENTATION_MODE,
+  type SceneEnvironmentInput,
   type WorldHostSnapshot,
   type WorldInteractionEvent,
-} from "../presentation/babylon/createWorldRuntime";
-import { adaptPlaceToPresentation } from "../presentation/babylon/worldAdapter";
+} from "../presentation/phaser/createWorldRuntime";
 import {
+  DEFAULT_STAGE_PREVIEW_CONFIG,
+  DEFAULT_SURFACE_MATERIAL_CONFIG,
+  type StageAtmospherePreviewConfig,
+  type SurfaceMaterialConfig,
+} from "../presentation/phaser/layeredMaterialPipeline";
+import { PhaserViewport } from "../presentation/phaser/PhaserViewport";
+import { PRODUCTION_SCENE_ASSETS } from "../presentation/phaser/sceneAssetRegistry";
+import { adaptPlaceToPresentation } from "../presentation/phaser/worldAdapter";
+import { VnDialogueBox, type VnChoiceItem } from "../presentation/vn/VnDialogueBox";
+import {
+  VnAtmosphereOverlay,
   VnCharacterSprite,
-  VnSceneBackdrop,
+  getCharacterPortraitSrc,
   getTimeOfDayPhase,
 } from "../presentation/vn/VnSceneArt";
+import { VnTitleScreen } from "../presentation/vn/VnTitleScreen";
 import {
   DEFAULT_ACCESSIBILITY_PREFERENCES,
-  selectPerformanceProfileForPreferences,
   type AccessibilityPreferences,
   type SupportedTextScale,
 } from "../production/audioAndAccessibility";
-import {
-  CLOCK_SPEED_OPTIONS,
-  type ClockSpeedMultiplier,
-} from "../simulation/clock/worldClock";
+import type { ClockSpeedMultiplier } from "../simulation/clock/worldClock";
 import {
   advanceNeedsOverTime,
   applyNeedsDelta,
@@ -68,16 +121,46 @@ import {
   INITIAL_WORLD_ASSET_HINTS,
   INITIAL_WORLD_CATALOG,
 } from "../world/catalog/initialWorldCatalog";
+import {
+  createInitialMutableProps,
+  updateMutablePropState,
+  type MutablePropsRegistryState,
+} from "../world/mutableProps";
 import { WorldRegistry } from "../world/registry";
-import { evaluatePlaceOpeningHours } from "../world/schedule";
+import {
+  evaluateWindowContemplation,
+  getWindowPortalForView,
+} from "../world/sceneDiorama";
 import { canAccessFacilityInSpace } from "../world/spatialPresence";
 import {
   INITIAL_TRANSIT_CATALOG,
   formatCurrencyCents,
   getNextBusDepartures,
+  type BusDepartureQuote,
 } from "../world/transit";
+import {
+  estimateBusQuoteRoute,
+  estimateBusRoute,
+  estimateWalkRoute,
+  evaluateDestinationAccess,
+  type DestinationAccessInfo,
+  type RouteEstimate,
+} from "../world/travelRoutes";
 import { resolveWeatherForTime } from "../world/weatherEngine";
 
+import {
+  INITIAL_DAILY_OBJECTIVES,
+  PROLOGUE_BEATS,
+  countCompletedObjectives,
+  filterNpcsForView,
+  getActiveObjective,
+  loadLocalSaveFromStorage,
+  markObjectiveDone,
+  persistLocalSaveToStorage,
+  type DailyObjective,
+  type GameScreenState,
+  type ObjectiveId,
+} from "./gameFlow";
 import "./app.css";
 
 const WORLD_REGISTRY = new WorldRegistry(INITIAL_WORLD_CATALOG);
@@ -87,19 +170,38 @@ const INITIAL_SNAPSHOT: WorldHostSnapshot = {
   activeMode: DEFAULT_PRESENTATION_MODE,
   activePlaceId: null,
   activeViewId: null,
+  renderedViewId: null,
+  isViewLoading: false,
   inputBlocked: false,
   viewport: { width: 0, height: 0 },
   errorMessage: null,
 };
 
-type GameScreen = "title" | "play";
-type ActiveDrawer =
-  | null
-  | "map"
-  | "bag"
-  | "actions"
-  | "character"
-  | "settings";
+interface ActiveTravelTransition {
+  readonly id: number;
+  readonly route: RouteEstimate;
+  readonly phase: TravelOverlayPhase;
+  readonly progress: number;
+  readonly startTotalMinutes: number;
+  readonly startedAtMs: number;
+  readonly minDurationMs: number;
+  readonly dispatched: boolean;
+  readonly portraitsReady: boolean;
+  readonly targetViewId: string;
+}
+
+interface PendingTravelConfirm {
+  readonly route: RouteEstimate;
+  readonly access: DestinationAccessInfo;
+  readonly dispatchFn: () => void;
+}
+
+const DESTINATION_NPC_PRELOAD_MAP: Readonly<Record<string, readonly string[]>> = {
+  place_starlight_cafe: ["npc_lena"],
+  place_school: ["npc_classmate_a"],
+  place_neighborhood: ["npc_clerk_sam"],
+  place_home: [],
+};
 
 const DIALOGUE_TOPICS: readonly {
   readonly id: DialogueTopicId;
@@ -113,11 +215,61 @@ const DIALOGUE_TOPICS: readonly {
 
 const TEXT_SCALE_OPTIONS: readonly SupportedTextScale[] = [1, 1.15, 1.3];
 
+const COMBINED_SCENE_ASSETS = [
+  ...INITIAL_WORLD_ASSET_HINTS,
+  ...PRODUCTION_SCENE_ASSETS,
+] as const;
+
+/** Hand-aligned hotspot coordinates matching the cohesive semi-realistic painted 2005 backdrops. */
+const HOTSPOT_COORDS: Readonly<Record<string, { readonly left: number; readonly top: number }>> = {
+  hotspot_home_to_desk: { left: 20, top: 60 },
+  hotspot_home_to_hallway: { left: 94, top: 52 },
+  hotspot_hallway_to_bedroom: { left: 20, top: 56 },
+  hotspot_hallway_to_neighborhood: { left: 74, top: 58 },
+  hotspot_street_to_home: { left: 22, top: 58 },
+  hotspot_street_to_bus_stop: { left: 45, top: 54 },
+  hotspot_street_to_corner_mart: { left: 74, top: 58 },
+  hotspot_corner_mart_to_street: { left: 88, top: 56 },
+  hotspot_bus_stop_to_street: { left: 26, top: 60 },
+  hotspot_bus_stop_to_school: { left: 74, top: 54 },
+  hotspot_school_to_neighborhood: { left: 16, top: 74 },
+  hotspot_entrance_to_hallway: { left: 50, top: 54 },
+  hotspot_hallway_to_entrance: { left: 13, top: 82 },
+  hotspot_hallway_to_library: { left: 53, top: 52 },
+  hotspot_hallway_to_classroom: { left: 91, top: 54 },
+  hotspot_classroom_to_hallway: { left: 91, top: 56 },
+  hotspot_classroom_to_desk: { left: 32, top: 76 },
+  hotspot_library_to_hallway: { left: 18, top: 78 },
+  hotspot_library_to_pc: { left: 88, top: 58 },
+};
+
+function isAutostartRequested(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return new URLSearchParams(window.location.search).get("autostart") === "1";
+}
+
 export function App() {
-  const [screen, setScreen] = useState<GameScreen>("title");
+  const initialSaveRef = useRef(loadLocalSaveFromStorage());
+  const [hasSavedGame, setHasSavedGame] = useState(
+    () => initialSaveRef.current !== null,
+  );
+  const [screen, setScreen] = useState<GameScreenState>(() =>
+    isAutostartRequested() ? "playing" : "title",
+  );
+  const [prologueIndex, setPrologueIndex] = useState<number | null>(null);
+  const [prologueSeen, setPrologueSeen] = useState<boolean>(
+    () => initialSaveRef.current?.prologueSeen ?? false,
+  );
+  const [objectives, setObjectives] = useState<readonly DailyObjective[]>(() =>
+    initialSaveRef.current?.objectives.length
+      ? initialSaveRef.current.objectives
+      : INITIAL_DAILY_OBJECTIVES,
+  );
   const [snapshot, setSnapshot] = useState<WorldHostSnapshot>(INITIAL_SNAPSHOT);
   const [hud, setHud] = useState<HudProjection | null>(null);
-  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
+  const [activeDrawer, setActiveDrawer] = useState<HudDrawerKey | null>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [desktopByTerminal, setDesktopByTerminal] = useState<
     Record<string, DesktopState>
@@ -129,21 +281,89 @@ export function App() {
     createInitialPcFleetState(450),
   );
   const [playerNeeds, setPlayerNeeds] = useState<PlayerNeedsState>(() =>
-    createInitialNeedsState(),
+    initialSaveRef.current?.playerNeeds ?? createInitialNeedsState(),
   );
   const [activeStorylet, setActiveStorylet] = useState<InkStoryletNode | null>(
     null,
   );
   const [completedStorylets, setCompletedStorylets] = useState<readonly string[]>(
-    [],
+    () => initialSaveRef.current?.completedStorylets ?? [],
   );
-  const lastNeedsMinuteRef = useRef<number>(450);
   const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(
     DEFAULT_ACCESSIBILITY_PREFERENCES,
   );
   const [audioMuted, setAudioMuted] = useState(false);
+  const [mutableProps, setMutableProps] = useState<MutablePropsRegistryState>(
+    () => createInitialMutableProps(),
+  );
+  const [materialConfig, setMaterialConfig] = useState<SurfaceMaterialConfig>(
+    DEFAULT_SURFACE_MATERIAL_CONFIG,
+  );
+  const [stagePreview, setStagePreview] =
+    useState<StageAtmospherePreviewConfig>(DEFAULT_STAGE_PREVIEW_CONFIG);
+  const [openHotspotId, setOpenHotspotId] = useState<string | null>(null);
+  const [windowGazeActive, setWindowGazeActive] = useState(false);
+  const [ambientThought, setAmbientThought] = useState<string | null>(null);
+  const [activeTravel, setActiveTravel] =
+    useState<ActiveTravelTransition | null>(null);
+  const [pendingTravelConfirm, setPendingTravelConfirm] =
+    useState<PendingTravelConfirm | null>(null);
+  const [studioBundle, setStudioBundle] = useState<GameStudioBundle>(() =>
+    loadStudioBundleFromStorage(),
+  );
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [wardrobeMirrorOpen, setWardrobeMirrorOpen] = useState(false);
+  const travelIdCounterRef = useRef(0);
+  const pendingTravelDispatchRef = useRef<(() => void) | null>(null);
+  const latestRenderedViewRef = useRef<string | null>(null);
+  const latestIsViewLoadingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    latestRenderedViewRef.current = snapshot.renderedViewId;
+    latestIsViewLoadingRef.current = snapshot.isViewLoading;
+  }, [snapshot.renderedViewId, snapshot.isViewLoading]);
+
+  // Preload and decode the illustrated Town Map right at startup so opening the map never flashes white
+  useEffect(() => {
+    void preloadTownMapAsset();
+  }, []);
+
+  // Sync Desk PC mutable prop state with actual Home Desk OS power state
+  useEffect(() => {
+    const deskPower = desktopByTerminal.terminal_home_desk?.power ?? "on";
+    const targetTag = deskPower === "on" ? "powered_on" : "powered_off";
+    setMutableProps((prev) => {
+      if (prev.propsById.prop_home_desk_pc?.stateTag === targetTag) {
+        return prev;
+      }
+      return updateMutablePropState(prev, "prop_home_desk_pc", targetTag);
+    });
+  }, [desktopByTerminal.terminal_home_desk?.power]);
+
+  const handleToggleRoomProp = useCallback(
+    (propId: string, onTag: string, offTag: string): void => {
+      audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      setMutableProps((prev) => {
+        const current = prev.propsById[propId]?.stateTag;
+        const nextTag = current === onTag ? offTag : onTag;
+        return updateMutablePropState(prev, propId, nextTag);
+      });
+    },
+    [],
+  );
+
+  const lastNeedsMinuteRef = useRef<number>(450);
+  const lastSavedMinuteRef = useRef<number>(450);
   const audioRef = useRef<SpatialAudioEngine | null>(null);
   const simulationRef = useRef<SimulationClient | null>(null);
+
+  const completeObjective = useCallback((id: ObjectiveId): void => {
+    setObjectives((prev) => markObjectiveDone(prev, id));
+  }, []);
+
+  useEffect(() => {
+    document.body.dataset.state = screen;
+  }, [screen]);
 
   useEffect(() => {
     const audio = new SpatialAudioEngine(createDefaultBrowserAudioBackend());
@@ -163,6 +383,10 @@ export function App() {
       }
     });
     client.start();
+    client.applyStudioNpcCatalog(
+      toLegacyNpcDefinitions(studioBundle.characters),
+      true,
+    );
 
     return () => {
       unsubscribe();
@@ -207,6 +431,60 @@ export function App() {
     [hud?.activePlaceId, hud?.activeFocusId],
   );
 
+  // Track location-based objectives automatically
+  useEffect(() => {
+    if (screen !== "playing") {
+      return;
+    }
+    if (activePlace?.placeId === "place_school") {
+      completeObjective("obj_visit_school");
+    }
+    if (activeView?.viewId === "view_neighborhood_corner_mart") {
+      completeObjective("obj_visit_mart");
+    }
+  }, [screen, activePlace?.placeId, activeView?.viewId, completeObjective]);
+
+  // Persist local save state cleanly
+  useEffect(() => {
+    if (screen !== "playing" || !hud) {
+      return;
+    }
+    if (Math.abs(hud.clock.totalGameMinutes - lastSavedMinuteRef.current) < 1) {
+      return;
+    }
+    lastSavedMinuteRef.current = hud.clock.totalGameMinutes;
+    persistLocalSaveToStorage({
+      schemaVersion: 1,
+      savedAtIso: new Date().toISOString(),
+      activePlaceId: hud.activePlaceId,
+      activeViewId: hud.activeViewId,
+      totalGameMinutes: hud.clock.totalGameMinutes,
+      objectives,
+      playerNeeds,
+      completedStorylets,
+      prologueSeen,
+    });
+    setHasSavedGame(true);
+  }, [screen, hud, objectives, playerNeeds, completedStorylets, prologueSeen]);
+
+  const saveImmediately = useCallback((): void => {
+    if (!hud) {
+      return;
+    }
+    persistLocalSaveToStorage({
+      schemaVersion: 1,
+      savedAtIso: new Date().toISOString(),
+      activePlaceId: hud.activePlaceId,
+      activeViewId: hud.activeViewId,
+      totalGameMinutes: hud.clock.totalGameMinutes,
+      objectives,
+      playerNeeds,
+      completedStorylets,
+      prologueSeen,
+    });
+    setHasSavedGame(true);
+  }, [hud, objectives, playerNeeds, completedStorylets, prologueSeen]);
+
   const weather = useMemo(
     () => resolveWeatherForTime(hud?.clock.totalGameMinutes ?? 450),
     [hud?.clock.totalGameMinutes],
@@ -220,6 +498,30 @@ export function App() {
       }),
     [playerNeeds, hud?.activities.energy],
   );
+
+  const visibleRoomNpcs = useMemo(
+    () =>
+      hud
+        ? filterNpcsForView(
+            hud.narrative.presentNpcs,
+            activeView?.viewId ?? null,
+            activeFocus?.focusId ?? null,
+          )
+        : [],
+    [hud, activeView?.viewId, activeFocus?.focusId],
+  );
+
+  const npcViewIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (hud) {
+      for (const npc of hud.narrative.presentNpcs) {
+        if (npc.viewId) {
+          ids.add(npc.viewId);
+        }
+      }
+    }
+    return ids;
+  }, [hud]);
 
   const realityEnvelope = useMemo<RealityEnvelope | null>(() => {
     if (!hud || !activePlace) {
@@ -236,11 +538,19 @@ export function App() {
       playerHunger: playerNeeds.hunger,
       playerStress: playerNeeds.stress,
       studentRank: hud.narrative.exam.studentRank,
-      npcId: hud.narrative.presentNpcs[0]?.npcId ?? null,
+      npcId: visibleRoomNpcs[0]?.npcId ?? null,
       relationshipTier: null,
       knownFactIds: [],
     };
-  }, [hud, activePlace, activeSpace, weather.condition, semanticMood.moodId, playerNeeds]);
+  }, [
+    hud,
+    activePlace,
+    activeSpace,
+    weather.condition,
+    semanticMood.moodId,
+    playerNeeds,
+    visibleRoomNpcs,
+  ]);
 
   const availableStorylets = useMemo(() => {
     if (!realityEnvelope) {
@@ -254,13 +564,123 @@ export function App() {
     );
   }, [realityEnvelope, completedStorylets]);
 
+  // Physical Proximity Law: computer terminals are ONLY accessible when focused at that station
   const activeTerminalId = resolveTerminalIdForFocus(activeFocus?.focusId ?? null);
   const activeTerminal = activeTerminalId
     ? pcFleet.terminals[activeTerminalId]
     : undefined;
   const isDesktopVisible = desktopOpen && activeTerminal !== undefined;
 
-  // Sync spatial ambience whenever space, hour, or weather changes
+  useEffect(() => {
+    if (!activeTerminal && desktopOpen) {
+      setDesktopOpen(false);
+    }
+  }, [activeTerminal, desktopOpen]);
+
+  // Dismiss contextual menus & temporary thoughts on room/focus/drawer transition
+  useEffect(() => {
+    setOpenHotspotId(null);
+    setAmbientThought(null);
+  }, [activeView?.viewId, activeFocus?.focusId, isDesktopVisible]);
+
+  // Keyboard navigation (Physical Proximity Law: never bind a global PC hotkey)
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA")
+      ) {
+        return;
+      }
+
+      if (pendingTravelConfirm || activeTravel) {
+        return;
+      }
+
+      if (event.key === "Escape") {
+        if (studioOpen) {
+          setStudioOpen(false);
+          return;
+        }
+        if (wardrobeMirrorOpen) {
+          setWardrobeMirrorOpen(false);
+          return;
+        }
+        if (screen === "title") {
+          setActiveDrawer(null);
+          return;
+        }
+        if (openHotspotId) {
+          setOpenHotspotId(null);
+          return;
+        }
+        if (windowGazeActive) {
+          setWindowGazeActive(false);
+          return;
+        }
+        if (isDesktopVisible) {
+          setDesktopOpen(false);
+          return;
+        }
+        if (activeDrawer) {
+          setActiveDrawer(null);
+          return;
+        }
+        if (activeStorylet) {
+          setActiveStorylet(null);
+          return;
+        }
+        if (hud?.narrative.activeDialogue) {
+          simulationRef.current?.closeDialogue();
+          return;
+        }
+        setScreen((prev) => (prev === "playing" ? "paused" : "playing"));
+        return;
+      }
+
+      if (
+        screen !== "playing" ||
+        isDesktopVisible ||
+        studioOpen ||
+        wardrobeMirrorOpen
+      ) {
+        return;
+      }
+
+      if (event.key === "m" || event.key === "M") {
+        event.preventDefault();
+        setOpenHotspotId(null);
+        setActiveDrawer((prev) => (prev === "map" ? null : "map"));
+      } else if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
+        setOpenHotspotId(null);
+        setActiveDrawer((prev) => (prev === "bag" ? null : "bag"));
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        setOpenHotspotId(null);
+        setActiveDrawer((prev) => (prev === "journal" ? null : "journal"));
+      } else if (event.key === "p" || event.key === "P") {
+        setScreen((prev) => (prev === "playing" ? "paused" : "playing"));
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [
+    pendingTravelConfirm,
+    activeTravel,
+    screen,
+    openHotspotId,
+    windowGazeActive,
+    isDesktopVisible,
+    activeDrawer,
+    activeStorylet,
+    hud?.narrative.activeDialogue,
+    studioOpen,
+    wardrobeMirrorOpen,
+  ]);
+
   useEffect(() => {
     if (!hud || !activeSpace) {
       return;
@@ -273,19 +693,26 @@ export function App() {
     });
   }, [hud, activeSpace, weather]);
 
-  const presentationPlace = useMemo(
-    () =>
-      activePlace
-        ? adaptPlaceToPresentation(activePlace, hud?.activeFocusId ?? null)
-        : null,
-    [activePlace, hud?.activeFocusId],
+  const titlePlaceFallback = useMemo(
+    () => WORLD_REGISTRY.getPlace("place_home") ?? null,
+    [],
   );
+
+  const presentationPlace = useMemo(() => {
+    const sourcePlace =
+      screen === "title" ? (titlePlaceFallback ?? activePlace) : activePlace;
+    return sourcePlace
+      ? adaptPlaceToPresentation(
+          sourcePlace,
+          screen === "title" ? null : (hud?.activeFocusId ?? null),
+        )
+      : null;
+  }, [screen, titlePlaceFallback, activePlace, hud?.activeFocusId]);
 
   const busDepartures = useMemo(() => {
     if (!hud?.activePlaceId) {
       return [];
     }
-
     return getNextBusDepartures(
       INITIAL_TRANSIT_CATALOG,
       hud.activePlaceId,
@@ -294,11 +721,421 @@ export function App() {
   }, [hud?.activePlaceId, hud?.clock.totalGameMinutes]);
 
   const presentationViewId =
-    hud?.activeFocusId ?? hud?.activeViewId ?? activePlace?.defaultViewId ?? "view_home_bedroom";
+    screen === "title"
+      ? "view_home_bedroom"
+      : (hud?.activeFocusId ??
+        hud?.activeViewId ??
+        activePlace?.defaultViewId ??
+        "view_home_bedroom");
+
+  const activeWindowPortal = useMemo(
+    () =>
+      materialConfig.enableLivingWindows
+        ? getWindowPortalForView(presentationViewId)
+        : null,
+    [materialConfig.enableLivingWindows, presentationViewId],
+  );
+
+  // Automatically exit window gaze when leaving the room, opening a focus/PC, or traveling
+  useEffect(() => {
+    setWindowGazeActive(false);
+  }, [presentationViewId]);
+
+  useEffect(() => {
+    if (
+      !activeWindowPortal ||
+      screen !== "playing" ||
+      isDesktopVisible ||
+      Boolean(activeFocus) ||
+      Boolean(activeTravel)
+    ) {
+      setWindowGazeActive(false);
+    }
+  }, [
+    activeWindowPortal,
+    screen,
+    isDesktopVisible,
+    activeFocus,
+    activeTravel,
+  ]);
+
+  const sceneEnvironment = useMemo<SceneEnvironmentInput>(() => {
+    const baseMinute =
+      screen === "title" ? 1182 : (hud?.clock.minuteOfDay ?? 450);
+    const minuteOfDay =
+      screen === "title" || stagePreview.timePreset === "live"
+        ? baseMinute
+        : stagePreview.timePreset === "morning"
+          ? 9 * 60 + 30
+          : stagePreview.timePreset === "sunset"
+            ? 17 * 60 + 45
+            : stagePreview.timePreset === "rainy_dusk"
+              ? 18 * 60 + 50
+              : 22 * 60;
+
+    const baseWeather = screen === "title" ? "light_rain" : weather.condition;
+    const resolvedWeather =
+      screen === "title"
+        ? "light_rain"
+        : stagePreview.weatherPreset !== "live"
+          ? stagePreview.weatherPreset
+          : stagePreview.timePreset === "rainy_dusk"
+            ? "light_rain"
+            : baseWeather;
+
+    return {
+      minuteOfDay,
+      weather: resolvedWeather,
+      mutableProps,
+      reducedMotion: a11yPrefs.reducedMotion,
+      lowEndMode: a11yPrefs.lowEndMode,
+      materialConfig,
+      windowGazeActive:
+        windowGazeActive &&
+        screen === "playing" &&
+        !isDesktopVisible &&
+        Boolean(activeWindowPortal),
+    };
+  }, [
+    screen,
+    hud?.clock.minuteOfDay,
+    weather.condition,
+    stagePreview.timePreset,
+    stagePreview.weatherPreset,
+    mutableProps,
+    a11yPrefs.reducedMotion,
+    a11yPrefs.lowEndMode,
+    materialConfig,
+    windowGazeActive,
+    isDesktopVisible,
+    activeWindowPortal,
+  ]);
+
+  const startTravelTransition = useCallback(
+    (route: RouteEstimate, dispatchFn: () => void): void => {
+      if (activeTravel !== null) {
+        return;
+      }
+      const currentView = hud?.activeViewId ?? activePlace?.defaultViewId ?? null;
+      if (
+        route.toPlaceId === (hud?.activePlaceId ?? null) &&
+        route.toViewId === currentView
+      ) {
+        return;
+      }
+
+      audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      setActiveDrawer(null);
+      setOpenHotspotId(null);
+      setDesktopOpen(false);
+      setActiveStorylet(null);
+      simulationRef.current?.closeDialogue();
+
+      const transitionId = ++travelIdCounterRef.current;
+      const startTotalMinutes = hud?.clock.totalGameMinutes ?? 450;
+      const reduced = a11yPrefs.reducedMotion;
+      const minDurationMs = reduced
+        ? 260
+        : route.transitionKind === "room_fade"
+          ? 340
+          : Math.min(1900, Math.max(1200, 1080 + route.travelMinutes * 42));
+
+      pendingTravelDispatchRef.current = dispatchFn;
+
+      setActiveTravel({
+        id: transitionId,
+        route,
+        phase: "entering",
+        progress: 0,
+        startTotalMinutes,
+        startedAtMs: performance.now(),
+        minDurationMs,
+        dispatched: false,
+        portraitsReady: false,
+        targetViewId: route.toViewId,
+      });
+
+      const npcIds = DESTINATION_NPC_PRELOAD_MAP[route.toPlaceId] ?? [];
+      void preloadCharacterPortraits(npcIds).finally(() => {
+        setActiveTravel((prev) =>
+          prev && prev.id === transitionId
+            ? { ...prev, portraitsReady: true }
+            : prev,
+        );
+      });
+    },
+    [
+      activeTravel,
+      hud?.activePlaceId,
+      hud?.activeViewId,
+      hud?.clock.totalGameMinutes,
+      activePlace?.defaultViewId,
+      a11yPrefs.reducedMotion,
+    ],
+  );
+
+  // Transition lifecycle: fade curtain in -> dispatch simulation travel -> gate reveal on Phaser + portrait readiness
+  useEffect(() => {
+    if (!activeTravel) {
+      return;
+    }
+
+    const transitionId = activeTravel.id;
+    const reduced = a11yPrefs.reducedMotion;
+
+    if (activeTravel.phase === "entering") {
+      const raf = requestAnimationFrame(() => {
+        setActiveTravel((prev) =>
+          prev && prev.id === transitionId ? { ...prev, phase: "active" } : prev,
+        );
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    if (activeTravel.phase === "active" && !activeTravel.dispatched) {
+      const dispatchDelayMs = reduced
+        ? 16
+        : activeTravel.route.transitionKind === "room_fade"
+          ? 140
+          : 210;
+      const timer = window.setTimeout(() => {
+        const fn = pendingTravelDispatchRef.current;
+        pendingTravelDispatchRef.current = null;
+        fn?.();
+        setActiveTravel((prev) =>
+          prev && prev.id === transitionId
+            ? { ...prev, dispatched: true }
+            : prev,
+        );
+      }, dispatchDelayMs);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (activeTravel.phase === "active" && activeTravel.dispatched) {
+      let rafId = 0;
+      const tick = () => {
+        const now = performance.now();
+        const elapsed = now - activeTravel.startedAtMs;
+        const sceneReady =
+          latestRenderedViewRef.current === activeTravel.targetViewId &&
+          !latestIsViewLoadingRef.current;
+        const readyToReveal =
+          (sceneReady &&
+            activeTravel.portraitsReady &&
+            elapsed >= activeTravel.minDurationMs) ||
+          elapsed >= 25000;
+
+        if (readyToReveal) {
+          setActiveTravel((prev) =>
+            prev && prev.id === transitionId
+              ? { ...prev, progress: 1, phase: "exiting" }
+              : prev,
+          );
+          return;
+        }
+
+        const rawRatio = Math.min(1, elapsed / activeTravel.minDurationMs);
+        const eased = 1 - Math.pow(1 - rawRatio, 2.2);
+        const cappedProgress =
+          sceneReady && activeTravel.portraitsReady
+            ? eased
+            : Math.min(0.92, eased);
+
+        setActiveTravel((prev) =>
+          prev && prev.id === transitionId && prev.phase === "active"
+            ? { ...prev, progress: cappedProgress }
+            : prev,
+        );
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    if (activeTravel.phase === "exiting") {
+      const exitDelayMs = reduced
+        ? 90
+        : activeTravel.route.transitionKind === "room_fade"
+          ? 220
+          : 300;
+      const timer = window.setTimeout(() => {
+        setActiveTravel((prev) =>
+          prev && prev.id === transitionId ? null : prev,
+        );
+      }, exitDelayMs);
+      return () => window.clearTimeout(timer);
+    }
+
+    return undefined;
+  }, [
+    activeTravel?.id,
+    activeTravel?.phase,
+    activeTravel?.dispatched,
+    activeTravel?.portraitsReady,
+    activeTravel?.startedAtMs,
+    activeTravel?.minDurationMs,
+    activeTravel?.targetViewId,
+    activeTravel?.route.transitionKind,
+    a11yPrefs.reducedMotion,
+  ]);
+
+  const requestTravelWithConfirmation = useCallback(
+    (route: RouteEstimate, dispatchFn: () => void): void => {
+      if (activeTravel !== null) {
+        return;
+      }
+      const currentView = hud?.activeViewId ?? activePlace?.defaultViewId ?? null;
+      if (
+        route.toPlaceId === (hud?.activePlaceId ?? null) &&
+        route.toViewId === currentView
+      ) {
+        return;
+      }
+
+      const access = evaluateDestinationAccess({
+        place: WORLD_REGISTRY.getPlace(route.toPlaceId),
+        viewId: route.toViewId,
+        totalGameMinutes: hud?.clock.totalGameMinutes ?? 450,
+        travelMinutes: route.travelMinutes,
+      });
+
+      if (route.transitionKind === "room_fade" && !access.blocksTravel) {
+        startTravelTransition(route, dispatchFn);
+        return;
+      }
+
+      audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      setActiveDrawer(null);
+      setOpenHotspotId(null);
+      setDesktopOpen(false);
+      setPendingTravelConfirm({ route, access, dispatchFn });
+    },
+    [
+      activeTravel,
+      hud?.activePlaceId,
+      hud?.activeViewId,
+      hud?.clock.totalGameMinutes,
+      activePlace?.defaultViewId,
+      startTravelTransition,
+    ],
+  );
+
+  const beginWalkTransition = useCallback(
+    (toPlaceId: string, toViewId?: string | null): void => {
+      if (!simulationRef.current) {
+        return;
+      }
+      const route = estimateWalkRoute({
+        fromPlaceId: hud?.activePlaceId,
+        fromViewId: hud?.activeViewId ?? activePlace?.defaultViewId,
+        toPlaceId,
+        toViewId,
+        weather: weather.condition,
+        totalGameMinutes: hud?.clock.totalGameMinutes ?? 450,
+      });
+
+      requestTravelWithConfirmation(route, () => {
+        if (!simulationRef.current) return;
+        if (
+          route.transitionKind === "room_fade" &&
+          route.toPlaceId === hud?.activePlaceId
+        ) {
+          simulationRef.current.switchView(route.toViewId);
+          if (route.travelMinutes > 0) {
+            simulationRef.current.advanceClockMinutes(route.travelMinutes);
+          }
+        } else {
+          simulationRef.current.travelToPlace(
+            route.toPlaceId,
+            route.toViewId,
+            route.travelMinutes,
+          );
+        }
+      });
+    },
+    [
+      hud?.activePlaceId,
+      hud?.activeViewId,
+      hud?.clock.totalGameMinutes,
+      activePlace?.defaultViewId,
+      weather.condition,
+      requestTravelWithConfirmation,
+    ],
+  );
+
+  const beginBusTransition = useCallback(
+    (params: {
+      readonly toPlaceId: string;
+      readonly toViewId: string;
+      readonly waitMinutes: number;
+      readonly rideMinutes: number;
+      readonly lineLabel: string;
+      readonly fareCents?: number;
+    }): void => {
+      if (!simulationRef.current) {
+        return;
+      }
+      const route = estimateBusRoute({
+        fromPlaceId: hud?.activePlaceId,
+        fromViewId: hud?.activeViewId ?? activePlace?.defaultViewId,
+        toPlaceId: params.toPlaceId,
+        toViewId: params.toViewId,
+        waitMinutes: params.waitMinutes,
+        rideMinutes: params.rideMinutes,
+        lineLabel: params.lineLabel,
+        fareCents: params.fareCents,
+        totalGameMinutes: hud?.clock.totalGameMinutes ?? 450,
+      });
+
+      requestTravelWithConfirmation(route, () => {
+        simulationRef.current?.travelToPlace(
+          route.toPlaceId,
+          route.toViewId,
+          route.travelMinutes,
+        );
+      });
+    },
+    [
+      hud?.activePlaceId,
+      hud?.activeViewId,
+      hud?.clock.totalGameMinutes,
+      activePlace?.defaultViewId,
+      requestTravelWithConfirmation,
+    ],
+  );
+
+  const beginBusQuoteTransition = useCallback(
+    (quote: BusDepartureQuote): void => {
+      if (!simulationRef.current) {
+        return;
+      }
+      const route = estimateBusQuoteRoute({
+        fromPlaceId: hud?.activePlaceId,
+        fromViewId: hud?.activeViewId ?? activePlace?.defaultViewId,
+        quote,
+        totalGameMinutes: hud?.clock.totalGameMinutes ?? 450,
+      });
+
+      requestTravelWithConfirmation(route, () => {
+        simulationRef.current?.takeBus(quote.lineId, quote.toStopId);
+      });
+    },
+    [
+      hud?.activePlaceId,
+      hud?.activeViewId,
+      hud?.clock.totalGameMinutes,
+      activePlace?.defaultViewId,
+      requestTravelWithConfirmation,
+    ],
+  );
 
   const handleWorldInteraction = useCallback(
     (event: WorldInteractionEvent): void => {
       if (
+        activeTravel !== null ||
+        pendingTravelConfirm !== null ||
+        activeDrawer !== null ||
+        screen !== "playing" ||
         event.kind !== "hotspot_primary" ||
         !event.placeId ||
         !event.viewId ||
@@ -312,13 +1149,7 @@ export function App() {
         event.viewId,
         event.hotspotId,
       );
-
-      if (!hotspot) {
-        return;
-      }
-
-      const client = simulationRef.current;
-      if (!client) {
+      if (!hotspot || !simulationRef.current) {
         return;
       }
 
@@ -328,22 +1159,96 @@ export function App() {
 
       switch (hotspot.target.kind) {
         case "view":
-          client.switchView(hotspot.target.viewId);
+          beginWalkTransition(event.placeId, hotspot.target.viewId);
           break;
         case "focus":
-          client.enterFocus(hotspot.target.focusId);
+          simulationRef.current.enterFocus(hotspot.target.focusId);
           break;
         case "place":
-          client.travelToPlace(
-            hotspot.target.placeId,
-            hotspot.target.viewId,
-            hotspot.target.travelMinutes,
-          );
+          beginWalkTransition(hotspot.target.placeId, hotspot.target.viewId);
           break;
       }
     },
-    [],
+    [
+      activeTravel,
+      pendingTravelConfirm,
+      activeDrawer,
+      screen,
+      beginWalkTransition,
+    ],
   );
+
+  const handleStartNewGame = useCallback((): void => {
+    audioRef.current?.unlock();
+    setObjectives(INITIAL_DAILY_OBJECTIVES);
+    setPlayerNeeds(createInitialNeedsState());
+    setCompletedStorylets([]);
+    setPrologueSeen(false);
+    setPrologueIndex(0);
+    setActiveDrawer(null);
+    setDesktopOpen(false);
+    setActiveStorylet(null);
+    simulationRef.current?.closeDialogue();
+    simulationRef.current?.travelToPlace("place_home", "view_home_bedroom", 0);
+    setScreen("playing");
+  }, []);
+
+  const handleContinueOrSkipIntro = useCallback((): void => {
+    audioRef.current?.unlock();
+    const save = loadLocalSaveFromStorage();
+    if (save && simulationRef.current) {
+      setObjectives(
+        save.objectives.length > 0 ? save.objectives : INITIAL_DAILY_OBJECTIVES,
+      );
+      setPlayerNeeds(save.playerNeeds);
+      setCompletedStorylets(save.completedStorylets);
+      setPrologueSeen(true);
+      setPrologueIndex(null);
+      if (hud && save.totalGameMinutes > hud.clock.totalGameMinutes) {
+        simulationRef.current.advanceClockMinutes(
+          save.totalGameMinutes - hud.clock.totalGameMinutes,
+        );
+      }
+      if (save.activePlaceId) {
+        simulationRef.current.travelToPlace(
+          save.activePlaceId,
+          save.activeViewId ?? undefined,
+          0,
+        );
+      }
+    } else {
+      setPrologueSeen(true);
+      setPrologueIndex(null);
+    }
+    setActiveDrawer(null);
+    setScreen("playing");
+  }, [hud]);
+
+  const handleAdvancePrologue = useCallback((): void => {
+    audioRef.current?.playCue("cue_hotspot_click", "sfx");
+    setPrologueIndex((prev) => {
+      if (prev === null) {
+        return null;
+      }
+      if (prev + 1 >= PROLOGUE_BEATS.length) {
+        setPrologueSeen(true);
+        return null;
+      }
+      return prev + 1;
+    });
+  }, []);
+
+  const handleOpenTerminal = useCallback((): void => {
+    if (!activeTerminal) {
+      return;
+    }
+    audioRef.current?.setOsSoundScheme(activeTerminal.hardware.osId);
+    audioRef.current?.playCue("cue_os_boot", "os_ui");
+    setDesktopOpen(true);
+    if (activeTerminal.terminalId === "terminal_home_desk") {
+      completeObjective("obj_check_pc");
+    }
+  }, [activeTerminal, completeObjective]);
 
   const handleStoryletChoice = (choice: InkStoryletChoice): void => {
     if (!activeStorylet || !hud) {
@@ -371,6 +1276,7 @@ export function App() {
   };
 
   const handleSelectSpeed = (speed: ClockSpeedMultiplier): void => {
+    simulationRef.current?.setClockPaused(false);
     simulationRef.current?.setClockSpeed(speed);
   };
 
@@ -382,7 +1288,7 @@ export function App() {
     });
   };
 
-  const toggleDrawer = (drawer: ActiveDrawer): void => {
+  const toggleDrawer = (drawer: HudDrawerKey): void => {
     setActiveDrawer((prev) => (prev === drawer ? null : drawer));
   };
 
@@ -413,6 +1319,30 @@ export function App() {
     );
   }, [hud, insideCornerMart]);
 
+  const activeObjective = getActiveObjective(objectives);
+  const objectiveProgress = countCompletedObjectives(objectives);
+  const activeDialogue = hud?.narrative.activeDialogue ?? null;
+  const featuredStorylet = availableStorylets[0] ?? null;
+  const currentPrologueBeat =
+    prologueIndex !== null ? (PROLOGUE_BEATS[prologueIndex] ?? null) : null;
+
+  const isOverlayDialogueOpen =
+    currentPrologueBeat !== null ||
+    activeStorylet !== null ||
+    activeDialogue !== null;
+
+  const saveSummary = useMemo(() => {
+    const save = initialSaveRef.current;
+    if (!hasSavedGame || !save) {
+      return null;
+    }
+    const counts = countCompletedObjectives(save.objectives);
+    const savedPlace = save.activePlaceId
+      ? WORLD_REGISTRY.getPlace(save.activePlaceId)?.displayName
+      : null;
+    return `Saved game: ${savedPlace ?? "Home"} · ${counts.completed}/${counts.total} goals`;
+  }, [hasSavedGame]);
+
   const shellClassName = [
     "vn-game-root",
     a11yPrefs.highContrastUi ? "vn-game-root--high-contrast" : "",
@@ -421,638 +1351,1591 @@ export function App() {
     .filter(Boolean)
     .join(" ");
 
-  const timePhase = getTimeOfDayPhase(hud?.clock.hour ?? 18);
-  const timeBadgeLabel =
-    timePhase === "morning"
-      ? "AM"
-      : timePhase === "afternoon"
-        ? "DAY"
-        : timePhase === "sunset"
-          ? "DUSK"
-          : "NIGHT";
+  const examBadge = hud
+    ? hud.narrative.exam.studentRank !== null
+      ? `Rank #${hud.narrative.exam.studentRank}`
+      : `${hud.narrative.exam.nextExamKind === "major" ? "Major" : "Midterm"} ${hud.narrative.exam.daysUntilExam}d`
+    : "Midterm 13d";
 
-  const activeDialogue = hud?.narrative.activeDialogue ?? null;
-  const featuredStorylet = availableStorylets[0] ?? null;
+  const primaryPlaceLabel = activeFocus
+    ? activeFocus.label
+    : activeView?.viewId === "view_home_bedroom"
+      ? "Room 206"
+      : (activeView?.label ?? activePlace?.displayName ?? "Room 206");
+
+  const secondaryPlaceLabel = activePlace?.displayName ?? "Cedarway Motel";
+
+  const isStarlightCafeView =
+    !activeFocus && activeView?.viewId === "view_starlight_cafe";
+  const isMapleBusStopView =
+    !activeFocus && activeView?.viewId === "view_neighborhood_bus_stop";
+  const isMotelRoomView =
+    !activeFocus && activeView?.viewId === "view_home_bedroom";
+
+  const lenaInCafe = useMemo(
+    () => visibleRoomNpcs.find((npc) => npc.npcId === "npc_lena") ?? null,
+    [visibleRoomNpcs],
+  );
+
+  const scenePhase = getTimeOfDayPhase(hud?.clock.hour ?? 19);
+
+  const cafeJob = useMemo(
+    () =>
+      hud?.activities.jobs.find(
+        (job) => job.jobId === "job_starlight_cafe_evening",
+      ) ?? null,
+    [hud?.activities.jobs],
+  );
+
+  const defaultInnerThought = useMemo(() => {
+    if (ambientThought) {
+      return ambientThought;
+    }
+    if (isMotelRoomView) {
+      if (hud?.motelLease.status === "overdue") {
+        return "Rent is overdue at the front desk. Better pick up a shift soon.";
+      }
+      if (mutableProps.propsById.prop_motel_kettle?.stateTag === "boiling") {
+        return "The kettle hums softly as steam curls toward the timber ceiling.";
+      }
+      return "Morning mist hangs over the evergreens outside. Quiet start in Room 206.";
+    }
+    if (activeView?.viewId === "view_school_classroom") {
+      return "Chalk dust hangs in the afternoon light. Midterms are sneaking up.";
+    }
+    if (activeView?.viewId === "view_school_library") {
+      return "Quiet stacks, green desk lamps, and an open Orion 4.8 terminal.";
+    }
+    if (insideCornerMart) {
+      return "Fluorescent hum, cold drinks, and Sam behind the register.";
+    }
+    return null;
+  }, [
+    ambientThought,
+    isMotelRoomView,
+    hud?.motelLease.status,
+    mutableProps.propsById.prop_motel_kettle?.stateTag,
+    activeView?.viewId,
+    insideCornerMart,
+  ]);
+
+  const activeSceneHotspots = useMemo<readonly SceneDotHotspot[]>(() => {
+    if (!hud || !activePlace || !activeView) {
+      return [];
+    }
+
+    if (activeTerminal) {
+      return [
+        {
+          id: "station_terminal",
+          label:
+            activeTerminal.ownership === "public"
+              ? "Use Campus Library PC"
+              : "Boot Orion Desk PC",
+          leftPct: 48,
+          topPct: 47,
+          primaryGoal: true,
+          onPrimaryClick: handleOpenTerminal,
+        },
+      ];
+    }
+
+    if (activeFocus) {
+      return [];
+    }
+
+    // Cedarway Motel Room 206 — dot-pins aligned to our original painted room plate
+    if (isMotelRoomView) {
+      const lampOn =
+        mutableProps.propsById.prop_home_desk_lamp?.stateTag === "on";
+      const ceilingOn =
+        mutableProps.propsById.prop_home_ceiling_light?.stateTag === "on";
+      const blindsClosed =
+        mutableProps.propsById.prop_home_blinds?.stateTag === "closed";
+      const kettleBoiling =
+        mutableProps.propsById.prop_motel_kettle?.stateTag === "boiling";
+      const jacketWorn =
+        mutableProps.propsById.prop_motel_jacket?.stateTag === "worn";
+
+      const spots: SceneDotHotspot[] = [
+        {
+          id: "motel_desk",
+          label: "Desk",
+          leftPct: 20,
+          topPct: 62,
+          primaryGoal: activeObjective?.id === "obj_check_pc",
+          actions: [
+            {
+              id: "desk_pc",
+              label: "Use Orion Desk PC",
+              detail: "Boot computer",
+              icon: Monitor,
+              active: true,
+              onSelect: () => {
+                audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                simulationRef.current?.enterFocus("focus_home_desk");
+                completeObjective("obj_check_pc");
+                const homeTerminal = pcFleet.terminals.terminal_home_desk;
+                if (homeTerminal) {
+                  audioRef.current?.setOsSoundScheme(homeTerminal.hardware.osId);
+                  audioRef.current?.playCue("cue_os_boot", "os_ui");
+                  setDesktopOpen(true);
+                }
+              },
+            },
+            {
+              id: "desk_lamp",
+              label: lampOn ? "Switch Lamp Off" : "Switch Lamp On",
+              icon: Lamp,
+              onSelect: () =>
+                handleToggleRoomProp("prop_home_desk_lamp", "on", "off"),
+            },
+            {
+              id: "desk_study",
+              label: "Study Notes",
+              detail: "45 min",
+              icon: BookOpen,
+              onSelect: () => {
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { stress: 5, focus: -6 }),
+                );
+                completeObjective("obj_study_or_class");
+                simulationRef.current?.performActivity("activity_study_home");
+                setAmbientThought(
+                  "Highlighted two chapters of history notes under the desk lamp.",
+                );
+              },
+            },
+            {
+              id: "desk_rent",
+              label: "Pay Weekly Rent",
+              detail: formatCurrencyCents(hud.motelLease.weeklyRentCents),
+              icon: Receipt,
+              disabled: hud.cashCents < hud.motelLease.weeklyRentCents,
+              onSelect: () => {
+                audioRef.current?.playCue("cue_cash_register", "sfx");
+                simulationRef.current?.payMotelRent();
+              },
+            },
+          ],
+        },
+        {
+          id: "motel_window",
+          label: "Window",
+          leftPct: 48,
+          topPct: 36,
+          actions: [
+            {
+              id: "window_look",
+              label: "Look Outside",
+              icon: Eye,
+              onSelect: () => {
+                audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                setOpenHotspotId(null);
+                if (materialConfig.enableLivingWindows) {
+                  setWindowGazeActive(true);
+                }
+                setAmbientThought(
+                  blindsClosed
+                    ? "The cedar slats are drawn across the window—open the blinds to watch the rain and pines outside."
+                    : weather.condition === "light_rain"
+                      ? "Rain beads on the aluminum motel window while wet autumn pines sway against the Cascade ridge."
+                      : "Cool October mist drifts past the motel eaves and across the swaying evergreens outside.",
+                );
+              },
+            },
+            {
+              id: "window_curtains",
+              label: blindsClosed ? "Open Blinds" : "Close Blinds",
+              icon: Wind,
+              onSelect: () =>
+                handleToggleRoomProp("prop_home_blinds", "closed", "open"),
+            },
+          ],
+        },
+        {
+          id: "motel_wardrobe",
+          label: "Wardrobe & Mirror",
+          leftPct: 74,
+          topPct: 34,
+          actions: [
+            {
+              id: "wardrobe_mirror",
+              label: "Change Outfit & Hair",
+              detail: "Mirror & closet",
+              icon: Sparkles,
+              onSelect: () => {
+                setOpenHotspotId(null);
+                setWardrobeMirrorOpen(true);
+              },
+            },
+            {
+              id: "wardrobe_open",
+              label: "Open",
+              detail: "Room storage",
+              icon: Package,
+              onSelect: () => setActiveDrawer("bag"),
+            },
+            {
+              id: "wardrobe_inspect",
+              label: "Inspect",
+              icon: Search,
+              onSelect: () => {
+                setAmbientThought(
+                  "Two plaid flannels, a worn canvas jacket, and spare wire hangers from the motel.",
+                );
+              },
+            },
+            {
+              id: "wardrobe_jacket",
+              label: jacketWorn ? "Hang jacket" : "Take jacket",
+              icon: Shirt,
+              onSelect: () => {
+                handleToggleRoomProp("prop_motel_jacket", "worn", "hung");
+                setAmbientThought(
+                  jacketWorn
+                    ? "Hung the corduroy jacket back inside the wardrobe."
+                    : "Pulled on the warm jacket—ready for the autumn chill outside.",
+                );
+              },
+            },
+          ],
+        },
+        {
+          id: "motel_kettle",
+          label: "Kettle",
+          leftPct: 84,
+          topPct: 58,
+          actions: [
+            {
+              id: "kettle_boil",
+              label: kettleBoiling ? "Turn Kettle Off" : "Boil Water",
+              detail: kettleBoiling ? "Steaming" : "Warm up",
+              icon: Flame,
+              active: kettleBoiling,
+              onSelect: () => {
+                handleToggleRoomProp("prop_motel_kettle", "boiling", "idle");
+                setAmbientThought(
+                  kettleBoiling
+                    ? "Clicked the electric kettle off."
+                    : "The steel kettle begins to hiss atop the mini-fridge, sending warm steam across the room.",
+                );
+              },
+            },
+            {
+              id: "kettle_tea",
+              label: "Brew Hot Tea",
+              detail: "15 min · Calm",
+              icon: Coffee,
+              onSelect: () => {
+                setMutableProps((prev) =>
+                  updateMutablePropState(prev, "prop_motel_kettle", "boiling"),
+                );
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { stress: -14, focus: 8, hunger: 10 }),
+                );
+                simulationRef.current?.performActivity(
+                  "activity_boil_kettle_home",
+                );
+                setAmbientThought(
+                  "Steeped a mug of warm tea. My hands finally thawed out.",
+                );
+              },
+            },
+          ],
+        },
+        {
+          id: "motel_bed",
+          label: "Bed & Pack",
+          leftPct: 26,
+          topPct: 86,
+          actions: [
+            {
+              id: "bed_rest",
+              label: "Rest on Plaid Quilt",
+              detail: "1 hr · Energy",
+              icon: BedDouble,
+              onSelect: () => {
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { stress: -18, focus: 12 }),
+                );
+                simulationRef.current?.performActivity("activity_rest_home");
+                setAmbientThought(
+                  "Caught an hour of quiet rest under the plaid motel quilt.",
+                );
+              },
+            },
+            {
+              id: "bed_bag",
+              label: "Open Backpack & Storage",
+              icon: Package,
+              onSelect: () => setActiveDrawer("bag"),
+            },
+          ],
+        },
+        {
+          id: "motel_door",
+          label: "Door",
+          leftPct: 94,
+          topPct: 52,
+          primaryGoal: activeObjective?.id === "obj_visit_school",
+          actions: (() => {
+            const toTransitRoute = estimateWalkRoute({
+              fromPlaceId: "place_home",
+              fromViewId: "view_home_bedroom",
+              toPlaceId: "place_neighborhood",
+              toViewId: "view_neighborhood_bus_stop",
+              weather: weather.condition,
+              totalGameMinutes: hud.clock.totalGameMinutes,
+            });
+            const toTransitAccess = evaluateDestinationAccess({
+              place: WORLD_REGISTRY.getPlace("place_neighborhood"),
+              viewId: "view_neighborhood_bus_stop",
+              totalGameMinutes: hud.clock.totalGameMinutes,
+              travelMinutes: toTransitRoute.travelMinutes,
+            });
+            const toWalkwayRoute = estimateWalkRoute({
+              fromPlaceId: "place_home",
+              fromViewId: "view_home_bedroom",
+              toPlaceId: "place_home",
+              toViewId: "view_home_hallway",
+              weather: weather.condition,
+              totalGameMinutes: hud.clock.totalGameMinutes,
+            });
+            return [
+              {
+                id: "door_outside",
+                label: "Walk to Alder Ave. Transit Stop",
+                detail: `${toTransitAccess.shortStatus} · ${toTransitRoute.formattedDistance} · ${toTransitRoute.travelMinutes} min walk`,
+                icon: DoorOpen,
+                active: true,
+                onSelect: () => {
+                  beginWalkTransition(
+                    "place_neighborhood",
+                    "view_neighborhood_bus_stop",
+                  );
+                },
+              },
+              {
+                id: "door_walkway",
+                label: "Step Out to Motel Walkway",
+                detail: `${toWalkwayRoute.formattedDistance} · ${toWalkwayRoute.travelMinutes} min`,
+                icon: DoorOpen,
+                onSelect: () => {
+                  beginWalkTransition("place_home", "view_home_hallway");
+                },
+              },
+              {
+                id: "door_rest",
+                label: "Rest on Bed",
+                detail: "1 hr · Energy",
+                icon: BedDouble,
+                onSelect: () => {
+                  setPlayerNeeds((prev) =>
+                    applyNeedsDelta(prev, { stress: -18, focus: 12 }),
+                  );
+                  simulationRef.current?.performActivity("activity_rest_home");
+                },
+              },
+              {
+                id: "door_ceiling",
+                label: ceilingOn ? "Ceiling Light Off" : "Ceiling Light On",
+                icon: Lamp,
+                onSelect: () =>
+                  handleToggleRoomProp("prop_home_ceiling_light", "on", "off"),
+              },
+            ];
+          })(),
+        },
+      ];
+
+      if (featuredStorylet) {
+        spots.push({
+          id: "motel_storylet",
+          label: featuredStorylet.title,
+          leftPct: 14,
+          topPct: 79,
+          primaryGoal: true,
+          onPrimaryClick: () => {
+            audioRef.current?.playCue("cue_hotspot_click", "sfx");
+            setActiveStorylet(featuredStorylet);
+          },
+        });
+      }
+
+      return spots;
+    }
+
+    // Alder Ave. Transit Stop & Lantern & Steam Café have bespoke full-stage overlays
+    if (isMapleBusStopView || isStarlightCafeView) {
+      return [];
+    }
+
+    // Generic world views (Cedar Corner Market, Hillside Walk, Alderbrook High, Ridge Library)
+    const spots: SceneDotHotspot[] = activeView.hotspots.map((hotspot) => {
+      const mapped = HOTSPOT_COORDS[hotspot.hotspotId];
+      const leftPct = mapped
+        ? mapped.left
+        : (hotspot.bounds.x + hotspot.bounds.width / 2) * 100;
+      const topPct = mapped
+        ? mapped.top
+        : (hotspot.bounds.y + hotspot.bounds.height / 2) * 100;
+      const isPrimaryGoal =
+        (activeObjective?.id === "obj_visit_school" &&
+          (hotspot.hotspotId === "hotspot_hallway_to_neighborhood" ||
+            hotspot.hotspotId === "hotspot_street_to_bus_stop" ||
+            hotspot.hotspotId === "hotspot_bus_stop_to_school")) ||
+        (activeObjective?.id === "obj_visit_mart" &&
+          hotspot.hotspotId === "hotspot_street_to_corner_mart");
+
+      let displayLabel = hotspot.label;
+      if (hotspot.target.kind === "place" || hotspot.target.kind === "view") {
+        const destPlaceId =
+          hotspot.target.kind === "place"
+            ? hotspot.target.placeId
+            : activePlace.placeId;
+        const destViewId =
+          hotspot.target.kind === "place"
+            ? hotspot.target.viewId
+            : hotspot.target.viewId;
+        const route = estimateWalkRoute({
+          fromPlaceId: activePlace.placeId,
+          fromViewId: activeView.viewId,
+          toPlaceId: destPlaceId,
+          toViewId: destViewId,
+          weather: weather.condition,
+          totalGameMinutes: hud.clock.totalGameMinutes,
+        });
+        const access = evaluateDestinationAccess({
+          place: WORLD_REGISTRY.getPlace(destPlaceId),
+          viewId: destViewId,
+          totalGameMinutes: hud.clock.totalGameMinutes,
+          travelMinutes: route.travelMinutes,
+        });
+        if (route.distanceMeters > 0) {
+          displayLabel = access.blocksTravel
+            ? `${hotspot.label} · ${access.shortStatus}`
+            : `${hotspot.label} · ${access.shortStatus} · ${route.formattedDistance} · ${route.travelMinutes}m`;
+        }
+      }
+
+      return {
+        id: hotspot.hotspotId,
+        label: displayLabel,
+        leftPct,
+        topPct,
+        primaryGoal: isPrimaryGoal,
+        onPrimaryClick: () =>
+          handleWorldInteraction({
+            kind: "hotspot_primary",
+            placeId: activePlace.placeId,
+            viewId: activeView.viewId,
+            hotspotId: hotspot.hotspotId,
+            targetId: null,
+            clientX: 0,
+            clientY: 0,
+          }),
+      };
+    });
+
+    if (insideCornerMart) {
+      spots.push({
+        id: "mart_counter",
+        label: "Shelves & Counter",
+        leftPct: 30,
+        topPct: 52,
+        primaryGoal: activeObjective?.id === "obj_buy_or_shift",
+        actions: [
+          {
+            id: "mart_shop",
+            label: "Browse Shelves & Snacks",
+            icon: ShoppingBag,
+            onSelect: () => setActiveDrawer("actions"),
+          },
+          {
+            id: "mart_shifts",
+            label: "Part-Time Shifts",
+            icon: Receipt,
+            onSelect: () => setActiveDrawer("actions"),
+          },
+        ],
+      });
+    }
+
+    if (activeView.viewId === "view_school_hallway") {
+      spots.push({
+        id: "hallway_window",
+        label: "Window",
+        leftPct: 28,
+        topPct: 26,
+        actions: [
+          {
+            id: "hallway_window_look",
+            label: "Look Outside",
+            icon: Eye,
+            onSelect: () => {
+              audioRef.current?.playCue("cue_hotspot_click", "sfx");
+              setOpenHotspotId(null);
+              setWindowGazeActive(true);
+              setAmbientThought(
+                weather.condition === "light_rain"
+                  ? "Rain streaks across the tall hallway clerestory glass above the row of weathered lockers."
+                  : "Autumn pines and golden maples sway calmly outside the tall hallway windows.",
+              );
+            },
+          },
+        ],
+      });
+    }
+
+    if (activeView.viewId === "view_school_classroom") {
+      spots.push({
+        id: "classroom_window",
+        label: "Window",
+        leftPct: 24,
+        topPct: 33,
+        actions: [
+          {
+            id: "classroom_window_look",
+            label: "Look Outside",
+            icon: Eye,
+            onSelect: () => {
+              audioRef.current?.playCue("cue_hotspot_click", "sfx");
+              setOpenHotspotId(null);
+              setWindowGazeActive(true);
+              setAmbientThought(
+                weather.condition === "light_rain"
+                  ? "Rain streaks across the tall wooden sashes while golden hillside maples sway in the wet breeze."
+                  : "Crisp October light filters between the brick piers from the swaying hillside trees outside.",
+              );
+            },
+          },
+        ],
+      });
+      spots.push({
+        id: "classroom_attend",
+        label: "Attend Class / Study",
+        leftPct: 76,
+        topPct: 40,
+        primaryGoal: activeObjective?.id === "obj_study_or_class",
+        onPrimaryClick: () => setActiveDrawer("actions"),
+      });
+    }
+
+    if (activeView.viewId === "view_school_library") {
+      spots.push({
+        id: "library_window",
+        label: "Window",
+        leftPct: 68,
+        topPct: 34,
+        actions: [
+          {
+            id: "library_window_look",
+            label: "Look Outside",
+            icon: Eye,
+            onSelect: () => {
+              audioRef.current?.playCue("cue_hotspot_click", "sfx");
+              setOpenHotspotId(null);
+              setWindowGazeActive(true);
+              setAmbientThought(
+                weather.condition === "light_rain"
+                  ? "Raindrops gather along the tall walnut window panes overlooking the misty autumn courtyard."
+                  : "Autumn leaves drift slowly past the tall library windows while campus pines sway in the mist.",
+              );
+            },
+          },
+        ],
+      });
+    }
+
+    if (featuredStorylet) {
+      spots.push({
+        id: "scene_storylet",
+        label: featuredStorylet.title,
+        leftPct: activeView.viewId === "view_school_classroom" ? 54 : 26,
+        topPct: activeView.viewId === "view_school_classroom" ? 42 : 30,
+        primaryGoal: true,
+        onPrimaryClick: () => {
+          audioRef.current?.playCue("cue_hotspot_click", "sfx");
+          setActiveStorylet(featuredStorylet);
+        },
+      });
+    }
+
+    return spots;
+  }, [
+    hud,
+    activePlace,
+    activeView,
+    activeTerminal,
+    activeFocus,
+    isMotelRoomView,
+    isMapleBusStopView,
+    isStarlightCafeView,
+    mutableProps.propsById,
+    materialConfig.enableLivingWindows,
+    activeObjective?.id,
+    weather.condition,
+    featuredStorylet,
+    insideCornerMart,
+    pcFleet.terminals.terminal_home_desk,
+    handleOpenTerminal,
+    handleToggleRoomProp,
+    handleWorldInteraction,
+    beginWalkTransition,
+    completeObjective,
+  ]);
+
+  const dialogueChoices: readonly VnChoiceItem[] = activeDialogue
+    ? [
+        ...DIALOGUE_TOPICS.map((topic) => ({
+          id: topic.id,
+          label: topic.label,
+          active: activeDialogue.topicId === topic.id,
+          onSelect: () =>
+            simulationRef.current?.talkToNpc(activeDialogue.npcId, topic.id),
+        })),
+        {
+          id: "leave",
+          label: "Goodbye",
+          subtle: true,
+          onSelect: () => simulationRef.current?.closeDialogue(),
+        },
+      ]
+    : [];
+
+  const storyletChoices: readonly VnChoiceItem[] = activeStorylet
+    ? [
+        ...activeStorylet.choices.map((choice) => ({
+          id: choice.choiceId,
+          label: choice.label,
+          active: true,
+          onSelect: () => handleStoryletChoice(choice),
+        })),
+        {
+          id: "maybe_later",
+          label: "Maybe Later",
+          subtle: true,
+          onSelect: () => setActiveStorylet(null),
+        },
+      ]
+    : [];
 
   return (
     <main
       className={shellClassName}
       style={{ fontSize: `${Math.round(a11yPrefs.textScale * 100)}%` }}
     >
-      {/* Hidden synchronized Babylon.js runtime layer */}
-      <div className="vn-babylon-layer" aria-hidden="true">
-        <BabylonViewport
+      {/* Live Full-Screen Phaser 4.3 2D Layered PBR-Lite & Rapier2D World Stage */}
+      <div className="vn-stage-layer">
+        <PhaserViewport
           mode={DEFAULT_PRESENTATION_MODE}
-          assets={INITIAL_WORLD_ASSET_HINTS}
+          assets={COMBINED_SCENE_ASSETS}
           place={presentationPlace}
           viewId={presentationViewId}
+          environment={sceneEnvironment}
+          inputBlocked={
+            activeTravel !== null ||
+            pendingTravelConfirm !== null ||
+            (screen === "playing" &&
+              (snapshot.isViewLoading ||
+                snapshot.renderedViewId !== presentationViewId)) ||
+            activeDrawer !== null ||
+            isDesktopVisible ||
+            isOverlayDialogueOpen ||
+            screen !== "playing" ||
+            isMotelRoomView ||
+            isMapleBusStopView ||
+            isStarlightCafeView
+          }
+          paused={studioOpen}
           onSnapshotChange={setSnapshot}
           onInteraction={handleWorldInteraction}
         />
       </div>
 
-      {/* Full-Screen Illustrated 2005 VN Stage */}
-      <VnSceneBackdrop
-        viewId={screen === "title" ? "view_home_bedroom" : presentationViewId}
-        hour={screen === "title" ? 18 : (hud?.clock.hour ?? 8)}
-        weather={screen === "title" ? "clear" : weather.condition}
+      {/* Explicit Travel Confirmation Dialog (Open/Closed Status First) */}
+      {pendingTravelConfirm && hud && activeTravel === null && (
+        <TravelConfirmModal
+          route={pendingTravelConfirm.route}
+          access={pendingTravelConfirm.access}
+          cashCents={hud.cashCents}
+          weatherLabel={weather.label}
+          onCancel={() => {
+            audioRef.current?.playCue("cue_hotspot_click", "sfx");
+            setPendingTravelConfirm(null);
+          }}
+          onConfirm={() => {
+            const pending = pendingTravelConfirm;
+            setPendingTravelConfirm(null);
+            startTravelTransition(pending.route, pending.dispatchFn);
+          }}
+        />
+      )}
+
+      {/* Preload-Gated Tiered Travel Loading Screen & Room Fade Veil */}
+      {activeTravel && (
+        <TravelLoadingOverlay
+          route={activeTravel.route}
+          phase={activeTravel.phase}
+          progress={activeTravel.progress}
+          startTotalMinutes={activeTravel.startTotalMinutes}
+          weatherCondition={weather.condition}
+          weatherLabel={weather.label}
+          temperatureC={weather.temperatureC}
+          sceneReady={
+            activeTravel.dispatched &&
+            snapshot.renderedViewId === activeTravel.targetViewId &&
+            !snapshot.isViewLoading &&
+            activeTravel.portraitsReady
+          }
+          reducedMotion={a11yPrefs.reducedMotion}
+        />
+      )}
+
+      {/* Full-Screen Scene Preload Curtain for Continue / New Game / Direct View Switches */}
+      {screen === "playing" &&
+        activeTravel === null &&
+        (snapshot.isViewLoading ||
+          snapshot.renderedViewId !== presentationViewId) && (
+          <div
+            className={`travel-veil travel-overlay--active ${a11yPrefs.reducedMotion ? "travel-overlay--reduced" : ""}`}
+            role="status"
+            aria-live="polite"
+            aria-label={`Loading ${activeView?.label ?? activePlace?.displayName ?? "scene"}`}
+          >
+            <div className="travel-veil__caption">
+              <span className="travel-veil__dest">
+                {activeView?.label ?? activePlace?.displayName ?? "Alderbrook"}
+              </span>
+              <span className="travel-veil__sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="travel-veil__meta">Preparing scene...</span>
+            </div>
+          </div>
+        )}
+
+      {/* Transparent Atmospheric Weather, Dust Motes & Subtle Vignette */}
+      <VnAtmosphereOverlay
+        viewId={presentationViewId}
+        hour={screen === "title" ? 19 : (hud?.clock.hour ?? 8)}
+        weather={screen === "title" ? "light_rain" : weather.condition}
+        indoor={screen === "title" ? true : (activeSpace?.indoor ?? true)}
       />
 
       {screen === "title" ? (
-        <section className="vn-title-screen" aria-label="Game Title Screen">
-          <div className="vn-title-card">
-            <span className="vn-title-tag">SENIOR YEAR · AUTUMN 2005</span>
-            <h1 className="vn-title-logo">AWAY MESSAGE</h1>
-            <p className="vn-title-sub">PROLOGUE</p>
-            <div className="vn-title-menu">
-              <button
-                type="button"
-                className="vn-title-btn vn-title-btn--primary"
-                onClick={() => {
-                  audioRef.current?.unlock();
-                  setScreen("play");
-                  setActiveDrawer("character");
-                }}
-              >
-                New Game
-              </button>
-              <button
-                type="button"
-                className="vn-title-btn"
-                onClick={() => {
-                  audioRef.current?.unlock();
-                  setScreen("play");
-                }}
-              >
-                Continue
-              </button>
-              <button
-                type="button"
-                className="vn-title-btn"
-                onClick={() => {
-                  audioRef.current?.unlock();
-                  setScreen("play");
-                  setActiveDrawer("settings");
-                }}
-              >
-                Settings
-              </button>
-            </div>
-            <p className="vn-title-footnote">
-              {snapshot.errorMessage
-                ? snapshot.errorMessage
-                : "Offline 2D Visual Novel & Small-Town Life Sim"}
-            </p>
-          </div>
-        </section>
-      ) : (
         <>
-          {/* In-Scene Clickable Hotspots */}
-          {hud && activePlace && !isDesktopVisible && !activeStorylet && (
-            <div className="vn-hotspots-layer" aria-label="Scene interactions">
-              {!activeFocus &&
-                activeView?.hotspots.map((hotspot) => {
-                  const leftPct =
-                    (hotspot.bounds.x + hotspot.bounds.width / 2) * 100;
-                  const topPct =
-                    (hotspot.bounds.y + hotspot.bounds.height / 2) * 100;
-                  return (
+          <VnTitleScreen
+            hasSave={hasSavedGame}
+            saveSummary={saveSummary}
+            errorMessage={snapshot.errorMessage}
+            onNewGame={handleStartNewGame}
+            onContinue={handleContinueOrSkipIntro}
+            onOpenStudio={() => {
+              audioRef.current?.unlock();
+              setActiveDrawer(null);
+              setStudioOpen(true);
+            }}
+            onOpenSettings={() => {
+              audioRef.current?.unlock();
+              setActiveDrawer("settings");
+            }}
+          />
+
+          {activeDrawer === "settings" && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Game Settings">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>Settings &amp; Accessibility</h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="vn-modal-section">
+                  <h3>Display &amp; Audio</h3>
+                  <div className="vn-btn-grid">
                     <button
-                      key={hotspot.hotspotId}
                       type="button"
-                      className="vn-hotspot-pin"
-                      style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      className={
+                        a11yPrefs.reducedMotion
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
                       onClick={() =>
-                        handleWorldInteraction({
-                          kind: "hotspot_primary",
-                          placeId: activePlace.placeId,
-                          viewId: activeView.viewId,
-                          hotspotId: hotspot.hotspotId,
-                          targetId: null,
-                          clientX: 0,
-                          clientY: 0,
-                        })
+                        setA11yPrefs((prev) => ({
+                          ...prev,
+                          reducedMotion: !prev.reducedMotion,
+                        }))
                       }
                     >
-                      <span className="vn-hotspot-pin__dot" />
-                      <span className="vn-hotspot-pin__label">
-                        {hotspot.label}
+                      <strong>Reduced Motion</strong>
+                      <span>{a11yPrefs.reducedMotion ? "Enabled" : "Off"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        a11yPrefs.highContrastUi
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={() =>
+                        setA11yPrefs((prev) => ({
+                          ...prev,
+                          highContrastUi: !prev.highContrastUi,
+                        }))
+                      }
+                    >
+                      <strong>High Contrast UI</strong>
+                      <span>{a11yPrefs.highContrastUi ? "Enabled" : "Off"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        audioMuted
+                          ? "vn-action-btn vn-action-btn--active"
+                          : "vn-action-btn"
+                      }
+                      onClick={handleToggleMute}
+                    >
+                      <strong>Audio</strong>
+                      <span>{audioMuted ? "Muted" : "Active"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Diegetic Editorial Dot-Pin Hotspots & Contextual Action Menus */}
+          {hud &&
+            activePlace &&
+            !windowGazeActive &&
+            !isDesktopVisible &&
+            !isOverlayDialogueOpen &&
+            screen === "playing" &&
+            activeSceneHotspots.length > 0 && (
+              <SceneContextMenuLayer
+                hotspots={activeSceneHotspots}
+                openHotspotId={openHotspotId}
+                onOpenHotspotChange={setOpenHotspotId}
+              />
+            )}
+
+          {/* Minimal Floating Window Gaze Controls (Take a Breather, Blinds, Step Back) */}
+          {hud &&
+            windowGazeActive &&
+            activeWindowPortal &&
+            !isDesktopVisible &&
+            !isOverlayDialogueOpen &&
+            screen === "playing" && (
+              <div
+                className="vn-window-gaze-bar"
+                role="toolbar"
+                aria-label="Window Gaze Controls"
+              >
+                <button
+                  type="button"
+                  className="vn-window-gaze-btn vn-window-gaze-btn--primary"
+                  onClick={() => {
+                    audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                    const outcome = evaluateWindowContemplation({
+                      viewId: presentationViewId,
+                      minuteOfDay: sceneEnvironment.minuteOfDay,
+                      weather: sceneEnvironment.weather,
+                    });
+                    simulationRef.current?.advanceClockMinutes(
+                      outcome.durationMinutes,
+                    );
+                    setPlayerNeeds((prev) =>
+                      applyNeedsDelta(prev, {
+                        stress: outcome.stressDelta,
+                        focus: outcome.focusDelta,
+                      }),
+                    );
+                    setAmbientThought(outcome.thought);
+                  }}
+                >
+                  <Eye size={14} aria-hidden="true" />
+                  <span>Take a Breather · 15m</span>
+                </button>
+                {activeWindowPortal.blindsSupported && (
+                  <button
+                    type="button"
+                    className="vn-window-gaze-btn"
+                    onClick={() =>
+                      handleToggleRoomProp(
+                        "prop_home_blinds",
+                        "closed",
+                        "open",
+                      )
+                    }
+                  >
+                    <Wind size={14} aria-hidden="true" />
+                    <span>
+                      {mutableProps.propsById.prop_home_blinds?.stateTag ===
+                      "closed"
+                        ? "Open Blinds"
+                        : "Close Blinds"}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="vn-window-gaze-btn"
+                  onClick={() => {
+                    audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                    setWindowGazeActive(false);
+                  }}
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>Step Back</span>
+                  <kbd>Esc</kbd>
+                </button>
+              </div>
+            )}
+
+          {/* Alder Ave. Transit Stop Live Timetable & Transit Choices */}
+          {hud &&
+            isMapleBusStopView &&
+            !isDesktopVisible &&
+            !isOverlayDialogueOpen &&
+            screen === "playing" && (
+              <BusStopOverlay
+                places={places}
+                minuteOfDay={hud.clock.minuteOfDay}
+                totalGameMinutes={hud.clock.totalGameMinutes}
+                weather={weather.condition}
+                busDepartures={busDepartures}
+                onWait={(minutes) => {
+                  audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                  simulationRef.current?.advanceClockMinutes(minutes);
+                }}
+                onBoardDowntown={(waitMinutes) => {
+                  beginBusTransition({
+                    toPlaceId: "place_starlight_cafe",
+                    toViewId: "view_starlight_cafe",
+                    waitMinutes,
+                    rideMinutes: 5,
+                    lineLabel: "Route 1 — River Bridge",
+                    fareCents: 125,
+                  });
+                }}
+                onBoardSchoolBus={(quote) => {
+                  beginBusQuoteTransition(quote);
+                }}
+                onWalkToMotel={() => {
+                  beginWalkTransition("place_home", "view_home_bedroom");
+                }}
+                onWalkToMart={() => {
+                  beginWalkTransition(
+                    "place_neighborhood",
+                    "view_neighborhood_corner_mart",
+                  );
+                }}
+              />
+            )}
+
+          {/* Lantern & Steam Café Canal Window Table with 2.5D Layered Nora Puppet */}
+          {hud &&
+            isStarlightCafeView &&
+            !isDesktopVisible &&
+            !currentPrologueBeat &&
+            !activeStorylet &&
+            screen === "playing" && (
+              <StarlightCafeOverlay
+                lenaPresent={lenaInCafe !== null}
+                lenaDisplayName={
+                  studioBundle.characters.find(
+                    (c) => c.characterId === "npc_lena",
+                  )?.displayName ?? "Nora"
+                }
+                lenaExpression={
+                  activeDialogue?.npcId === "npc_lena"
+                    ? activeDialogue.expression
+                    : (lenaInCafe?.expression ?? "neutral")
+                }
+                spokenLine={
+                  activeDialogue?.npcId === "npc_lena"
+                    ? activeDialogue.text
+                    : "The light along the wet cobblestones gets gentler every afternoon. Pull up the chair if you want a cup."
+                }
+                activeTopicId={
+                  activeDialogue?.npcId === "npc_lena"
+                    ? activeDialogue.topicId
+                    : null
+                }
+                isTalking={activeDialogue?.npcId === "npc_lena"}
+                canWorkShift={Boolean(cafeJob?.canWorkNow)}
+                scenePhase={scenePhase}
+                enableSpringBones={materialConfig.enableSpringBones}
+                reducedMotion={a11yPrefs.reducedMotion}
+                studioBundle={studioBundle}
+                leaveRouteSummary={(() => {
+                  const leaveRoute = estimateWalkRoute({
+                    fromPlaceId: "place_starlight_cafe",
+                    fromViewId: "view_starlight_cafe",
+                    toPlaceId: "place_neighborhood",
+                    toViewId: "view_neighborhood_bus_stop",
+                    weather: weather.condition,
+                    totalGameMinutes: hud.clock.totalGameMinutes,
+                  });
+                  const leaveAccess = evaluateDestinationAccess({
+                    place: WORLD_REGISTRY.getPlace("place_neighborhood"),
+                    viewId: "view_neighborhood_bus_stop",
+                    totalGameMinutes: hud.clock.totalGameMinutes,
+                    travelMinutes: leaveRoute.travelMinutes,
+                  });
+                  return `${leaveAccess.shortStatus} · ${leaveRoute.formattedDistance} · ${leaveRoute.travelMinutes}m`;
+                })()}
+                onSelectTopic={(topicId) => {
+                  audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                  setPlayerNeeds((prev) =>
+                    applyNeedsDelta(prev, { social: 8, stress: -5 }),
+                  );
+                  completeObjective("obj_talk_classmate");
+                  simulationRef.current?.talkToNpc("npc_lena", topicId);
+                }}
+                onOrderSomething={() => setActiveDrawer("actions")}
+                onWorkShift={() => {
+                  if (!cafeJob?.canWorkNow) return;
+                  audioRef.current?.playCue("cue_cash_register", "sfx");
+                  setPlayerNeeds((prev) =>
+                    applyNeedsDelta(prev, { stress: 8, hunger: -10 }),
+                  );
+                  simulationRef.current?.workShift(cafeJob.jobId);
+                  completeObjective("obj_buy_or_shift");
+                }}
+                onLookAround={() =>
+                  setAmbientThought(
+                    "Trailing ivy sways beside the warm pendant lamps while espresso steam curls from the bar. Beyond the tall mullioned windows, misty brick storefronts line the damp street.",
+                  )
+                }
+                onLeaveCafe={() => {
+                  beginWalkTransition(
+                    "place_neighborhood",
+                    "view_neighborhood_bus_stop",
+                  );
+                }}
+              />
+            )}
+
+          {/* View-Filtered 2.5D Character Puppets (Outside Café Window Table) */}
+          {hud &&
+            !isDesktopVisible &&
+            !isStarlightCafeView &&
+            visibleRoomNpcs.length > 0 && (
+              <div className="vn-characters-layer" aria-label="Characters in room">
+                {visibleRoomNpcs.map((npc) => {
+                  const isTalking = activeDialogue?.npcId === npc.npcId;
+                  return (
+                    <button
+                      key={npc.npcId}
+                      type="button"
+                      className={
+                        isTalking
+                          ? "vn-character-slot vn-character-slot--active"
+                          : "vn-character-slot"
+                      }
+                      onClick={() => {
+                        if (currentPrologueBeat) {
+                          return;
+                        }
+                        setActiveStorylet(null);
+                        setPlayerNeeds((prev) =>
+                          applyNeedsDelta(prev, { social: 8, stress: -4 }),
+                        );
+                        simulationRef.current?.talkToNpc(npc.npcId, "greeting");
+                        if (npc.npcId === "npc_classmate_a") {
+                          completeObjective("obj_talk_classmate");
+                        }
+                      }}
+                    >
+                      <VnCharacterSprite
+                        npcId={npc.npcId}
+                        displayName={npc.displayName}
+                        expression={
+                          isTalking ? activeDialogue.expression : npc.expression
+                        }
+                        active={isTalking}
+                        speaking={isTalking}
+                        scenePhase={scenePhase}
+                        springBonesEnabled={materialConfig.enableSpringBones}
+                        reducedMotion={a11yPrefs.reducedMotion}
+                        studioBundle={studioBundle}
+                      />
+                      <span className="vn-character-plate">
+                        <strong>{npc.displayName}</strong>
+                        <span>{npc.activityLabel}</span>
                       </span>
                     </button>
                   );
                 })}
+              </div>
+            )}
 
-              {/* Physical Proximity: PC can ONLY be powered on at physical computer stations */}
-              {activeTerminal && (
-                <button
-                  type="button"
-                  className="vn-hotspot-pin vn-hotspot-pin--accent"
-                  style={{ left: "44%", top: "44%" }}
-                  onClick={() => {
-                    audioRef.current?.setOsSoundScheme(activeTerminal.hardware.osId);
-                    audioRef.current?.playCue("cue_os_boot", "os_ui");
-                    setDesktopOpen(true);
-                  }}
-                >
-                  <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">
-                    {activeTerminal.ownership === "public"
-                      ? "Use Campus Library PC"
-                      : "Power On Desk PC"}
-                  </span>
-                </button>
-              )}
-
-              {!activeFocus && activeView?.viewId === "view_home_bedroom" && (
-                <button
-                  type="button"
-                  className="vn-hotspot-pin"
-                  style={{ left: "54%", top: "68%" }}
-                  onClick={() => toggleDrawer("actions")}
-                >
-                  <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">Rest / Study</span>
-                </button>
-              )}
-
-              {!activeFocus && insideCornerMart && (
-                <button
-                  type="button"
-                  className="vn-hotspot-pin vn-hotspot-pin--accent"
-                  style={{ left: "52%", top: "56%" }}
-                  onClick={() => toggleDrawer("actions")}
-                >
-                  <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">
-                    Checkout Counter &amp; Shifts
-                  </span>
-                </button>
-              )}
-
-              {/* Contextual Ink Storylet Moment grounded in RealityEnvelope */}
-              {!activeFocus && !activeDialogue && featuredStorylet && (
-                <button
-                  type="button"
-                  className="vn-hotspot-pin vn-hotspot-pin--accent"
-                  style={{ left: "26%", top: "30%" }}
-                  onClick={() => {
-                    audioRef.current?.playCue("cue_hotspot_click", "sfx");
-                    setActiveStorylet(featuredStorylet);
-                  }}
-                >
-                  <span className="vn-hotspot-pin__dot" />
-                  <span className="vn-hotspot-pin__label">
-                    {`✦ ${featuredStorylet.title}`}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Expressive Anime Character Sprites Standing in Scene */}
-          {hud && !isDesktopVisible && hud.narrative.presentNpcs.length > 0 && (
-            <div className="vn-characters-layer" aria-label="Characters in scene">
-              {hud.narrative.presentNpcs.map((npc) => {
-                const isTalking = activeDialogue?.npcId === npc.npcId;
-                return (
-                  <button
-                    key={npc.npcId}
-                    type="button"
-                    className={
-                      isTalking
-                        ? "vn-character-slot vn-character-slot--active"
-                        : "vn-character-slot"
-                    }
-                    onClick={() => {
-                      setActiveStorylet(null);
-                      setPlayerNeeds((prev) =>
-                        applyNeedsDelta(prev, { social: 8, stress: -4 }),
-                      );
-                      simulationRef.current?.talkToNpc(npc.npcId, "greeting");
-                    }}
-                  >
-                    <span className="vn-character-tag">
-                      {`${npc.displayName} · ${npc.activityLabel}`}
-                    </span>
-                    <VnCharacterSprite
-                      npcId={npc.npcId}
-                      expression={
-                        isTalking ? activeDialogue.expression : npc.expression
-                      }
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Minimalist Floating Top HUD (Physical proximity enforced — zero global PC shortcut) */}
+          {/* Editorial Perimeter Top HUD & Bottom Key Hints */}
           {hud && (
-            <header className="vn-hud-top" aria-label="Game status HUD">
-              <div className="vn-hud-pill vn-hud-pill--left">
-                <span className="vn-time-phase">{timeBadgeLabel}</span>
-                <div className="vn-clock-cluster">
-                  <span className="vn-clock-day">{hud.clock.formattedDay}</span>
-                  <strong className="vn-clock-time">
-                    {hud.clock.formattedTime}
-                  </strong>
-                </div>
-                <span
-                  className="vn-stat-chip"
-                  title={`${weather.label} · ${weather.temperatureC}°C`}
-                >
-                  {`${weather.icon} ${weather.temperatureC}°C`}
-                </span>
-                <div className="vn-speed-cluster">
-                  <button
-                    type="button"
-                    className="vn-mini-btn"
-                    onClick={handleTogglePause}
-                    aria-label={hud.clock.paused ? "Resume clock" : "Pause clock"}
-                  >
-                    {hud.clock.paused ? "▶" : "❚❚"}
-                  </button>
-                  {CLOCK_SPEED_OPTIONS.map((speed) => (
-                    <button
-                      key={speed}
-                      type="button"
-                      className={
-                        hud.clock.speedMultiplier === speed
-                          ? "vn-mini-btn vn-mini-btn--active"
-                          : "vn-mini-btn"
-                      }
-                      onClick={() => handleSelectSpeed(speed)}
-                    >
-                      {`${speed}x`}
-                    </button>
-                  ))}
-                </div>
-                {activePlace && (
-                  <span className="vn-location-chip">
-                    {activeFocus
-                      ? `${activePlace.displayName} · ${activeFocus.label}`
-                      : activeView
-                        ? `${activePlace.displayName} · ${activeView.label}`
-                        : activePlace.displayName}
-                  </span>
-                )}
-              </div>
-
-              <div className="vn-hud-pill vn-hud-pill--right">
-                <div className="vn-stats-cluster">
-                  <span className="vn-stat-cash">
-                    {formatCurrencyCents(hud.cashCents)}
-                  </span>
-                  <div
-                    className="vn-energy-meter"
-                    title={`Energy ${hud.activities.energy}% · Hunger ${playerNeeds.hunger}% · Stress ${playerNeeds.stress}%`}
-                  >
-                    <span className="vn-energy-meter__label">EN</span>
-                    <div className="vn-energy-meter__track">
-                      <div
-                        className="vn-energy-meter__fill"
-                        style={{ width: `${hud.activities.energy}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span
-                    className="vn-stat-chip"
-                    title={`Study efficiency ${Math.round(semanticMood.studyEfficiencyMultiplier * 100)}%`}
-                  >
-                    {semanticMood.label}
-                  </span>
-                  <span className="vn-stat-chip">
-                    {hud.narrative.exam.studentRank !== null
-                      ? `Rank #${hud.narrative.exam.studentRank}`
-                      : `${hud.narrative.exam.nextExamKind === "major" ? "Major" : "Midterm"} ${hud.narrative.exam.daysUntilExam}d`}
-                  </span>
-                </div>
-
-                <nav className="vn-dock" aria-label="Game menus">
-                  <button
-                    type="button"
-                    className={
-                      activeDrawer === "map"
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => toggleDrawer("map")}
-                  >
-                    Map
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      activeDrawer === "actions"
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => toggleDrawer("actions")}
-                  >
-                    Actions
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      activeDrawer === "bag"
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => toggleDrawer("bag")}
-                  >
-                    Bag
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      activeDrawer === "character"
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => toggleDrawer("character")}
-                  >
-                    Profile
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      activeDrawer === "settings"
-                        ? "vn-dock-btn vn-dock-btn--active"
-                        : "vn-dock-btn"
-                    }
-                    onClick={() => toggleDrawer("settings")}
-                  >
-                    Menu
-                  </button>
-                </nav>
-              </div>
-            </header>
+            <GameHud
+              formattedDay={hud.clock.formattedDay}
+              formattedTime={hud.clock.formattedTime}
+              weatherCondition={weather.condition}
+              weatherLabel={weather.label}
+              temperatureC={weather.temperatureC}
+              paused={hud.clock.paused}
+              speedMultiplier={hud.clock.speedMultiplier}
+              primaryPlaceLabel={primaryPlaceLabel}
+              secondaryPlaceLabel={secondaryPlaceLabel}
+              cashCents={hud.cashCents}
+              motelLease={hud.motelLease}
+              energy={hud.activities.energy}
+              hunger={playerNeeds.hunger}
+              stress={playerNeeds.stress}
+              moodLabel={semanticMood.label}
+              studyEfficiencyPct={Math.round(
+                semanticMood.studyEfficiencyMultiplier * 100,
+              )}
+              examBadge={examBadge}
+              activeObjectiveLabel={activeObjective?.label ?? null}
+              completedObjectives={objectiveProgress.completed}
+              totalObjectives={objectiveProgress.total}
+              innerThought={
+                !isOverlayDialogueOpen &&
+                !isDesktopVisible &&
+                !isMapleBusStopView &&
+                !isStarlightCafeView
+                  ? defaultInnerThought
+                  : null
+              }
+              showBottomHints={
+                !isOverlayDialogueOpen &&
+                !isDesktopVisible &&
+                screen === "playing"
+              }
+              activeDrawer={activeDrawer}
+              onTogglePause={handleTogglePause}
+              onSelectSpeed={handleSelectSpeed}
+              onToggleDrawer={toggleDrawer}
+              onOpenPauseMenu={() => {
+                saveImmediately();
+                setScreen("paused");
+              }}
+            />
           )}
 
-          {/* Floating Notice Toast */}
-          {hud?.lastNotice && !activeDialogue && !activeStorylet && !isDesktopVisible && (
+          {/* Quiet Floating Notice */}
+          {hud?.lastNotice && !isOverlayDialogueOpen && !isDesktopVisible && (
             <div className="vn-toast" role="status">
               {hud.lastNotice}
             </div>
           )}
 
-          {/* Subtle Bottom-Left View/Focus Navigation Strip */}
-          {hud && activePlace && !activeDialogue && !activeStorylet && !isDesktopVisible && (
-            <div className="vn-view-strip" aria-label="Room views">
-              {activeFocus ? (
-                <button
-                  type="button"
-                  className="vn-view-btn vn-view-btn--active"
-                  onClick={() => {
-                    setDesktopOpen(false);
-                    simulationRef.current?.exitFocus();
-                  }}
-                >
-                  {`← Step Back from ${activeFocus.label}`}
-                </button>
-              ) : (
-                activePlace.views.map((view) => (
-                  <button
-                    key={view.viewId}
-                    type="button"
-                    className={
-                      view.viewId === activeView?.viewId
-                        ? "vn-view-btn vn-view-btn--active"
-                        : "vn-view-btn"
-                    }
-                    onClick={() =>
-                      simulationRef.current?.switchView(view.viewId)
-                    }
-                  >
-                    {view.label}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Interactive Ink Storylet VN Dialogue Box */}
-          {activeStorylet && !isDesktopVisible && (
-            <section
-              className="vn-dialogue-overlay"
-              aria-label="Interactive story moment"
-            >
-              <div className="vn-dialogue-box">
-                <div className="vn-dialogue-header">
-                  <div className="vn-dialogue-speaker">
-                    <span className="vn-dialogue-nameplate">
-                      {activeStorylet.speakerName}
-                    </span>
-                    <span className="vn-dialogue-mood">
-                      {activeStorylet.title}
-                    </span>
-                  </div>
-                  <div className="vn-dialogue-rel">
-                    <span>{weather.label}</span>
-                    <span>·</span>
-                    <span>{semanticMood.label}</span>
-                  </div>
-                </div>
-
-                <p className="vn-dialogue-text">{activeStorylet.text}</p>
-
-                <div className="vn-dialogue-choices">
-                  {activeStorylet.choices.map((choice) => (
-                    <button
-                      key={choice.choiceId}
-                      type="button"
-                      className="vn-choice-btn vn-choice-btn--active"
-                      onClick={() => handleStoryletChoice(choice)}
-                    >
-                      {choice.label}
-                    </button>
-                  ))}
+          {/* Bottom-Left Room Strip */}
+          {hud &&
+            activePlace &&
+            !isOverlayDialogueOpen &&
+            !isDesktopVisible && (
+              <nav className="vn-room-strip" aria-label="Room navigation">
+                {activeFocus ? (
                   <button
                     type="button"
-                    className="vn-choice-btn vn-choice-btn--leave"
-                    onClick={() => setActiveStorylet(null)}
+                    className="vn-room-btn vn-room-btn--active"
+                    onClick={() => {
+                      setDesktopOpen(false);
+                      simulationRef.current?.exitFocus();
+                    }}
                   >
-                    Maybe Later
+                    {`← Back to ${activeView?.label ?? activePlace.displayName}`}
                   </button>
-                </div>
-              </div>
-            </section>
+                ) : (
+                  activePlace.views.map((view) => {
+                    const hasNpcHere = npcViewIds.has(view.viewId);
+                    const isCurrent = view.viewId === activeView?.viewId;
+                    const viewRoute = !isCurrent
+                      ? estimateWalkRoute({
+                          fromPlaceId: activePlace.placeId,
+                          fromViewId: activeView?.viewId,
+                          toPlaceId: activePlace.placeId,
+                          toViewId: view.viewId,
+                          weather: weather.condition,
+                          totalGameMinutes: hud.clock.totalGameMinutes,
+                        })
+                      : null;
+                    const viewAccess = viewRoute
+                      ? evaluateDestinationAccess({
+                          place: activePlace,
+                          viewId: view.viewId,
+                          totalGameMinutes: hud.clock.totalGameMinutes,
+                          travelMinutes: viewRoute.travelMinutes,
+                        })
+                      : null;
+                    const buttonLabel = !viewRoute
+                      ? view.label
+                      : viewAccess?.blocksTravel
+                        ? `${view.label} · ${viewAccess.shortStatus}`
+                        : viewRoute.mode === "walk" && viewAccess
+                          ? `${view.label} · ${viewAccess.shortStatus} · ${viewRoute.travelMinutes}m`
+                          : `${view.label} · ${viewRoute.travelMinutes}m`;
+                    return (
+                      <button
+                        key={view.viewId}
+                        type="button"
+                        className={
+                          isCurrent
+                            ? "vn-room-btn vn-room-btn--active"
+                            : "vn-room-btn"
+                        }
+                        title={
+                          viewRoute && viewAccess
+                            ? `${viewAccess.statusHeadline} · ${viewRoute.routeSummary}`
+                            : view.label
+                        }
+                        onClick={() => {
+                          if (!isCurrent) {
+                            beginWalkTransition(
+                              activePlace.placeId,
+                              view.viewId,
+                            );
+                          }
+                        }}
+                      >
+                        <span>{buttonLabel}</span>
+                        {hasNpcHere && (
+                          <span
+                            className="vn-room-btn__npc"
+                            title="Someone is here"
+                            aria-label="Character present"
+                          />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </nav>
+            )}
+
+          {/* Prologue Intro Theatre */}
+          {currentPrologueBeat && !isDesktopVisible && (
+            <VnDialogueBox
+              key={currentPrologueBeat.beatId}
+              speakerName={currentPrologueBeat.speaker}
+              metaRight={`${currentPrologueBeat.mood} · ${(prologueIndex ?? 0) + 1}/${PROLOGUE_BEATS.length}`}
+              text={currentPrologueBeat.text}
+              reducedMotion={a11yPrefs.reducedMotion}
+              onAdvanceWhenNoChoices={handleAdvancePrologue}
+              choices={[
+                {
+                  id: "next",
+                  label:
+                    (prologueIndex ?? 0) + 1 >= PROLOGUE_BEATS.length
+                      ? "Begin Day 1"
+                      : "Continue",
+                  active: true,
+                  onSelect: handleAdvancePrologue,
+                },
+                {
+                  id: "skip",
+                  label: "Skip Intro",
+                  subtle: true,
+                  onSelect: () => {
+                    setPrologueSeen(true);
+                    setPrologueIndex(null);
+                  },
+                },
+              ]}
+            />
           )}
 
-          {/* Classic Bottom 2D Visual Novel Dialogue Box */}
-          {activeDialogue && !activeStorylet && !isDesktopVisible && (
-            <section
-              className="vn-dialogue-overlay"
-              aria-label="Character dialogue"
-            >
-              <div className="vn-dialogue-box">
-                <div className="vn-dialogue-header">
-                  <div className="vn-dialogue-speaker">
-                    <span className="vn-dialogue-nameplate">
-                      {activeDialogue.speakerName}
-                    </span>
-                    <span className="vn-dialogue-mood">
-                      {activeDialogue.expression}
-                    </span>
-                  </div>
-                  <div className="vn-dialogue-rel">
-                    <span>{`Affinity ${activeDialogue.affinity}`}</span>
-                    <span>·</span>
-                    <span>{`Trust ${activeDialogue.trust}`}</span>
-                  </div>
-                </div>
-
-                <p className="vn-dialogue-text">{activeDialogue.text}</p>
-
-                <div className="vn-dialogue-choices">
-                  {DIALOGUE_TOPICS.map((topic) => (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      className={
-                        activeDialogue.topicId === topic.id
-                          ? "vn-choice-btn vn-choice-btn--active"
-                          : "vn-choice-btn"
-                      }
-                      onClick={() =>
-                        simulationRef.current?.talkToNpc(
-                          activeDialogue.npcId,
-                          topic.id,
-                        )
-                      }
-                    >
-                      {topic.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="vn-choice-btn vn-choice-btn--leave"
-                    onClick={() => simulationRef.current?.closeDialogue()}
-                  >
-                    Goodbye
-                  </button>
-                </div>
-              </div>
-            </section>
+          {/* Interactive Ink Storylet */}
+          {!currentPrologueBeat && activeStorylet && !isDesktopVisible && (
+            <VnDialogueBox
+              key={activeStorylet.knotId}
+              speakerName={activeStorylet.speakerName}
+              metaRight={`${activeStorylet.title} · ${weather.label}`}
+              text={activeStorylet.text}
+              reducedMotion={a11yPrefs.reducedMotion}
+              choices={storyletChoices}
+            />
           )}
 
-          {/* Diegetic 2005 CRT Monitor Frame (only when physically at a computer station) */}
+          {/* Active NPC Visual Novel Dialogue (Outside Café Window Table) */}
+          {!currentPrologueBeat &&
+            !activeStorylet &&
+            activeDialogue &&
+            !(isStarlightCafeView && activeDialogue.npcId === "npc_lena") &&
+            !isDesktopVisible && (
+              <VnDialogueBox
+                key={`${activeDialogue.npcId}_${activeDialogue.topicId}`}
+                speakerName={activeDialogue.speakerName}
+                metaRight={`${activeDialogue.expression} · Affinity ${activeDialogue.affinity} · Trust ${activeDialogue.trust}`}
+                text={activeDialogue.text}
+                portraitSrc={getCharacterPortraitSrc(activeDialogue.npcId)}
+                reducedMotion={a11yPrefs.reducedMotion}
+                choices={dialogueChoices}
+              />
+            )}
+
+          {/* Diegetic 2005 Curved Orion CRT Desktop Modal */}
           {isDesktopVisible && hud && activeTerminal && activeTerminalId && (
-            <div className="vn-crt-modal" role="dialog" aria-label="2005 Desktop PC">
-              <div className="vn-crt-bezel">
-                <div className="vn-crt-screen">
-                  <DesktopShellOverlay
-                    state={
-                      desktopByTerminal[activeTerminalId] ??
-                      createInitialDesktopState("on")
-                    }
-                    formattedTime={hud.clock.formattedTime}
-                    currentDay={hud.clock.dayNumber}
-                    terminal={activeTerminal}
-                    isNetworkConnected={
-                      pcFleet.connectedByTerminalId[activeTerminalId] ?? false
-                    }
-                    activePageLoad={
-                      pcFleet.activePageLoadByTerminalId[activeTerminalId] ?? null
-                    }
-                    fleetNotice={pcFleet.lastNotice}
-                    onStateChange={(nextDesktop) =>
-                      setDesktopByTerminal((prev) => ({
-                        ...prev,
-                        [activeTerminalId]: nextDesktop,
-                      }))
-                    }
-                    onExitDesktop={() => setDesktopOpen(false)}
-                    onToggleNetwork={() => {
-                      const currentlyConnected =
-                        pcFleet.connectedByTerminalId[activeTerminalId] ?? false;
-                      const tier =
-                        CONNECTION_TIERS[activeTerminal.hardware.connectionTierId];
-                      if (!currentlyConnected && tier?.requiresDialupHandshake) {
-                        audioRef.current?.playCue("cue_dialup_handshake", "os_ui");
-                      }
-                      setPcFleet((prev) =>
-                        currentlyConnected
-                          ? disconnectTerminalNetwork(prev, activeTerminalId)
-                          : connectTerminalNetwork(prev, activeTerminalId),
-                      );
-                    }}
-                    onLoginAccount={(handle) =>
-                      setPcFleet((prev) =>
-                        loginTerminalAccount(prev, activeTerminalId, handle),
-                      )
-                    }
-                    onLogoutAccount={() =>
-                      setPcFleet((prev) =>
-                        logoutTerminalAccount(prev, activeTerminalId),
-                      )
-                    }
-                    onInstallSoftware={(softwareId) => {
-                      audioRef.current?.playCue("cue_hdd_chirp", "os_ui");
-                      setPcFleet((prev) =>
-                        installSoftwareInFleet(
-                          prev,
-                          activeTerminalId,
-                          softwareId,
-                          hud.clock.totalGameMinutes,
-                        ),
-                      );
-                    }}
-                    onLaunchSoftware={(softwareId) => {
-                      audioRef.current?.playCue("cue_window_open", "os_ui");
-                      setPcFleet((prev) =>
-                        launchSoftwareInFleet(
-                          prev,
-                          activeTerminalId,
-                          softwareId,
-                          hud.clock.totalGameMinutes,
-                        ),
-                      );
-                    }}
-                    onStopProcess={(processId) =>
-                      setPcFleet((prev) =>
-                        stopProcessInFleet(prev, activeTerminalId, processId),
-                      )
-                    }
-                    onQueueDownload={(softwareId) =>
-                      setPcFleet((prev) =>
-                        queueDownloadInFleet(
-                          prev,
-                          activeTerminalId,
-                          softwareId,
-                          hud.clock.totalGameMinutes,
-                        ),
-                      )
-                    }
-                    onNavigateUrl={(url) =>
-                      setPcFleet((prev) =>
-                        beginPageLoadInFleet(prev, activeTerminalId, url),
-                      )
-                    }
-                  />
+            <CrtDesktopModal
+              modelLabel={
+                activeTerminal.ownership === "public"
+                  ? "ALDERBROOK LIBRARY TERMINAL #2 · ORION 4.8"
+                  : "CEDARWAY ROOM 206 · ORION 5.0"
+              }
+              isPersonalDesk={activeTerminal.ownership !== "public"}
+              onStepAway={() => setDesktopOpen(false)}
+            >
+              <DesktopShellOverlay
+                state={
+                  desktopByTerminal[activeTerminalId] ??
+                  createInitialDesktopState("on")
+                }
+                formattedTime={hud.clock.formattedTime}
+                currentDay={hud.clock.dayNumber}
+                terminal={activeTerminal}
+                isNetworkConnected={
+                  pcFleet.connectedByTerminalId[activeTerminalId] ?? false
+                }
+                activePageLoad={
+                  pcFleet.activePageLoadByTerminalId[activeTerminalId] ?? null
+                }
+                fleetNotice={pcFleet.lastNotice}
+                weatherLabel={weather.label}
+                currentHour={hud.clock.hour}
+                studentRank={hud.narrative.exam.studentRank}
+                onStateChange={(nextDesktop) =>
+                  setDesktopByTerminal((prev) => ({
+                    ...prev,
+                    [activeTerminalId]: nextDesktop,
+                  }))
+                }
+                onExitDesktop={() => setDesktopOpen(false)}
+                onToggleNetwork={() => {
+                  const currentlyConnected =
+                    pcFleet.connectedByTerminalId[activeTerminalId] ?? false;
+                  const tier =
+                    CONNECTION_TIERS[activeTerminal.hardware.connectionTierId];
+                  if (!currentlyConnected && tier?.requiresDialupHandshake) {
+                    audioRef.current?.playCue("cue_dialup_handshake", "os_ui");
+                  }
+                  setPcFleet((prev) =>
+                    currentlyConnected
+                      ? disconnectTerminalNetwork(prev, activeTerminalId)
+                      : connectTerminalNetwork(prev, activeTerminalId),
+                  );
+                }}
+                onLoginAccount={(handle) =>
+                  setPcFleet((prev) =>
+                    loginTerminalAccount(prev, activeTerminalId, handle),
+                  )
+                }
+                onLogoutAccount={() =>
+                  setPcFleet((prev) =>
+                    logoutTerminalAccount(prev, activeTerminalId),
+                  )
+                }
+                onInstallSoftware={(softwareId) => {
+                  audioRef.current?.playCue("cue_hdd_chirp", "os_ui");
+                  setPcFleet((prev) =>
+                    installSoftwareInFleet(
+                      prev,
+                      activeTerminalId,
+                      softwareId,
+                      hud.clock.totalGameMinutes,
+                    ),
+                  );
+                }}
+                onLaunchSoftware={(softwareId) => {
+                  audioRef.current?.playCue("cue_window_open", "os_ui");
+                  setPcFleet((prev) =>
+                    launchSoftwareInFleet(
+                      prev,
+                      activeTerminalId,
+                      softwareId,
+                      hud.clock.totalGameMinutes,
+                    ),
+                  );
+                }}
+                onStopProcess={(processId) =>
+                  setPcFleet((prev) =>
+                    stopProcessInFleet(prev, activeTerminalId, processId),
+                  )
+                }
+                onQueueDownload={(softwareId) =>
+                  setPcFleet((prev) =>
+                    queueDownloadInFleet(
+                      prev,
+                      activeTerminalId,
+                      softwareId,
+                      hud.clock.totalGameMinutes,
+                    ),
+                  )
+                }
+                onNavigateUrl={(url) =>
+                  setPcFleet((prev) =>
+                    beginPageLoadInFleet(prev, activeTerminalId, url),
+                  )
+                }
+              />
+            </CrtDesktopModal>
+          )}
+
+          {/* Pause Overlay */}
+          {screen === "paused" && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Pause Menu">
+              <div className="vn-modal-card vn-modal-card--compact">
+                <div className="vn-modal-head">
+                  <h2>Paused</h2>
                 </div>
-                <div className="vn-crt-chin">
-                  <span className="vn-crt-brand">
-                    {activeTerminal.ownership === "public"
-                      ? "CAMPUS LIBRARY TERMINAL #2 · ORION 4.8"
-                      : "HOMETOWN CRT · ORION 5.0"}
-                  </span>
-                  <div className="vn-crt-controls">
-                    <span className="vn-crt-led" />
+                <div className="vn-pause-actions">
+                  <button
+                    type="button"
+                    className="vn-action-btn vn-action-btn--active"
+                    onClick={() => setScreen("playing")}
+                  >
+                    <strong>Resume Game</strong>
+                    <span>Return to {activePlace?.displayName ?? "Bedroom"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vn-action-btn"
+                    onClick={() => {
+                      setScreen("playing");
+                      setActiveDrawer("settings");
+                    }}
+                  >
+                    <strong>Settings &amp; Audio</strong>
+                    <span>Accessibility, motion, and volume</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vn-action-btn"
+                    onClick={handleStartNewGame}
+                  >
+                    <strong>Restart Day 1</strong>
+                    <span>Replay opening prologue and reset goals</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vn-action-btn"
+                    onClick={() => {
+                      saveImmediately();
+                      setActiveDrawer(null);
+                      setDesktopOpen(false);
+                      setActiveStorylet(null);
+                      setScreen("title");
+                    }}
+                  >
+                    <strong>Save &amp; Title Screen</strong>
+                    <span>Progress is saved in your browser</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Journal Drawer */}
+          {activeDrawer === "journal" && hud && (
+            <div className="vn-modal-backdrop" role="dialog" aria-label="Daily Journal">
+              <div className="vn-modal-card">
+                <div className="vn-modal-head">
+                  <h2>
+                    {`Senior Year Journal (${objectiveProgress.completed}/${objectiveProgress.total})`}
+                  </h2>
+                  <button
+                    type="button"
+                    className="vn-close-btn"
+                    onClick={() => setActiveDrawer(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="vn-modal-section">
+                  <h3>Day 1 Checklist</h3>
+                  <ul className="vn-journal-list">
+                    {objectives.map((obj) => (
+                      <li
+                        key={obj.id}
+                        className={
+                          obj.done
+                            ? "vn-journal-item vn-journal-item--done"
+                            : "vn-journal-item"
+                        }
+                      >
+                        <span className="vn-journal-check" aria-hidden="true">
+                          {obj.done ? "✓" : "○"}
+                        </span>
+                        <div>
+                          <strong>{obj.label}</strong>
+                          <p>{obj.hint}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="vn-modal-section">
+                  <h3>{`${hud.motelLease.motelName} · ${hud.motelLease.roomLabel} Lease`}</h3>
+                  <div className="vn-journal-stats">
+                    <span>{`Weekly Rate: ${formatCurrencyCents(hud.motelLease.weeklyRentCents)}`}</span>
+                    <span>
+                      {`Status: ${
+                        hud.motelLease.status === "overdue"
+                          ? "Overdue"
+                          : hud.motelLease.status === "due_soon"
+                            ? `Due in ${Math.max(0, hud.motelLease.daysUntilDue)}d`
+                            : `Paid · Next Due Day ${hud.motelLease.nextDueDay}`
+                      }`}
+                    </span>
+                    <span>{`Weeks Paid: ${hud.motelLease.weeksPaidCount}`}</span>
+                  </div>
+                  {activePlace?.placeId === "place_home" ? (
                     <button
                       type="button"
-                      className="vn-crt-power"
-                      onClick={() => setDesktopOpen(false)}
+                      className="vn-action-btn vn-action-btn--active"
+                      disabled={hud.cashCents < hud.motelLease.weeklyRentCents}
+                      onClick={() => {
+                        audioRef.current?.playCue("cue_cash_register", "sfx");
+                        simulationRef.current?.payMotelRent();
+                      }}
                     >
-                      Step Away
+                      <strong>
+                        {`Pay Weekly Rent (${formatCurrencyCents(hud.motelLease.weeklyRentCents)})`}
+                      </strong>
+                      <span>
+                        {hud.cashCents >= hud.motelLease.weeklyRentCents
+                          ? "Settle lease envelope for another 7 days"
+                          : `Need ${formatCurrencyCents(hud.motelLease.weeklyRentCents - hud.cashCents)} more from shifts`}
+                      </span>
                     </button>
+                  ) : (
+                    <p className="vn-modal-note">
+                      {`Return to ${hud.motelLease.motelName} ${hud.motelLease.roomLabel} to settle your weekly rent envelope.`}
+                    </p>
+                  )}
+                </div>
+
+                <div className="vn-modal-section">
+                  <h3>Academic &amp; Needs</h3>
+                  <div className="vn-journal-stats">
+                    <span>{`Exam: ${examBadge}`}</span>
+                    <span>{`Energy: ${Math.round(hud.activities.energy)}%`}</span>
+                    <span>{`Hunger: ${Math.round(playerNeeds.hunger)}%`}</span>
+                    <span>{`Stress: ${Math.round(playerNeeds.stress)}%`}</span>
+                    <span>{`Mood: ${semanticMood.label}`}</span>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Slide-Over Modals */}
+          {/* Character Profile */}
           {activeDrawer === "character" && hud && (
             <div className="vn-modal-backdrop" role="dialog" aria-label="Character Creator">
               <div className="vn-modal-card vn-modal-card--wide">
@@ -1063,9 +2946,41 @@ export function App() {
                     traitIds: hud.protagonist.traitIds,
                     perkIds: hud.protagonist.perkIds,
                     appearance: hud.protagonist.appearance,
+                    visualDna: studioBundle.characters.find(
+                      (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+                    )?.visualDna,
+                    modularWardrobe: studioBundle.characters.find(
+                      (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+                    )?.activeWardrobe,
+                    defaultPose: studioBundle.characters.find(
+                      (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+                    )?.defaultPose,
                   }}
+                  studioBundle={studioBundle}
                   onApplyDraft={(draft) => {
                     simulationRef.current?.applyCharacterDraft(draft);
+                    if (draft.visualDna && draft.modularWardrobe) {
+                      const nextBundle: GameStudioBundle = {
+                        ...studioBundle,
+                        updatedAtIso: new Date().toISOString(),
+                        characters: studioBundle.characters.map((ch) =>
+                          ch.characterId === PROTAGONIST_CHARACTER_ID
+                            ? {
+                                ...ch,
+                                displayName:
+                                  draft.displayName.trim() || ch.displayName,
+                                visualDna: draft.visualDna ?? ch.visualDna,
+                                activeWardrobe:
+                                  draft.modularWardrobe ?? ch.activeWardrobe,
+                                defaultPose:
+                                  draft.defaultPose ?? ch.defaultPose,
+                              }
+                            : ch,
+                        ),
+                      };
+                      persistStudioBundleToStorage(nextBundle);
+                      setStudioBundle(nextBundle);
+                    }
                     setActiveDrawer(null);
                   }}
                   onClose={() => setActiveDrawer(null)}
@@ -1074,93 +2989,28 @@ export function App() {
             </div>
           )}
 
-          {activeDrawer === "map" && hud && activePlace && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Town Map and Bus Transit">
-              <div className="vn-modal-card">
-                <div className="vn-modal-head">
-                  <h2>Hometown Map &amp; Route 1 Bus</h2>
-                  <button
-                    type="button"
-                    className="vn-close-btn"
-                    onClick={() => setActiveDrawer(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className="vn-modal-section">
-                  <h3>Walkable Places</h3>
-                  <div className="vn-btn-grid">
-                    {places.map((place) => {
-                      const access = evaluatePlaceOpeningHours(
-                        place,
-                        hud.clock.totalGameMinutes,
-                      );
-                      const isHere = place.placeId === activePlace.placeId;
-                      return (
-                        <button
-                          key={place.placeId}
-                          type="button"
-                          className={
-                            isHere
-                              ? "vn-action-btn vn-action-btn--active"
-                              : "vn-action-btn"
-                          }
-                          onClick={() => {
-                            setDesktopOpen(false);
-                            setActiveStorylet(null);
-                            simulationRef.current?.travelToPlace(
-                              place.placeId,
-                              place.defaultViewId,
-                              isHere ? 0 : 5,
-                            );
-                            setActiveDrawer(null);
-                          }}
-                        >
-                          <strong>{place.displayName}</strong>
-                          <span>
-                            {isHere
-                              ? "You are here"
-                              : access.isOpen
-                                ? place.summary
-                                : "Currently Closed"}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                {busDepartures.length > 0 && (
-                  <div className="vn-modal-section">
-                    <h3>Next Bus Departures</h3>
-                    <div className="vn-btn-grid">
-                      {busDepartures.map((quote) => (
-                        <button
-                          key={`${quote.lineId}_${quote.toStopId}`}
-                          type="button"
-                          className="vn-action-btn"
-                          onClick={() => {
-                            setDesktopOpen(false);
-                            setActiveStorylet(null);
-                            simulationRef.current?.takeBus(
-                              quote.lineId,
-                              quote.toStopId,
-                            );
-                            setActiveDrawer(null);
-                          }}
-                        >
-                          <strong>{`${quote.lineLabel} → ${quote.toStopLabel}`}</strong>
-                          <span>
-                            {`${quote.departureFormatted} · ${formatCurrencyCents(quote.fareCents)}`}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* Interactive Illustrated Alderbrook Town Map */}
+          {activeDrawer === "map" && hud && (
+            <TownMapModal
+              places={places}
+              activePlaceId={hud.activePlaceId}
+              activeViewId={hud.activeViewId}
+              totalGameMinutes={hud.clock.totalGameMinutes}
+              formattedTime={hud.clock.formattedTime}
+              weather={weather.condition}
+              weatherLabel={weather.label}
+              busDepartures={busDepartures}
+              onTravel={(placeId, viewId) => {
+                beginWalkTransition(placeId, viewId);
+              }}
+              onTakeBus={(quote) => {
+                beginBusQuoteTransition(quote);
+              }}
+              onClose={() => setActiveDrawer(null)}
+            />
           )}
 
+          {/* Local Actions & Proximity Shop */}
           {activeDrawer === "actions" && hud && activePlace && (
             <div className="vn-modal-backdrop" role="dialog" aria-label="Local Actions">
               <div className="vn-modal-card">
@@ -1185,14 +3035,21 @@ export function App() {
                           type="button"
                           className="vn-action-btn"
                           onClick={() => {
-                            if (activity.activityId.includes("rest") || activity.activityId.includes("sleep")) {
+                            if (
+                              activity.activityId.includes("rest") ||
+                              activity.activityId.includes("sleep")
+                            ) {
                               setPlayerNeeds((prev) =>
                                 applyNeedsDelta(prev, { stress: -18, focus: 12 }),
                               );
-                            } else if (activity.activityId.includes("study")) {
+                            } else if (
+                              activity.activityId.includes("study") ||
+                              activity.activityId.includes("class")
+                            ) {
                               setPlayerNeeds((prev) =>
                                 applyNeedsDelta(prev, { stress: 6, focus: -8 }),
                               );
+                              completeObjective("obj_study_or_class");
                             }
                             simulationRef.current?.performActivity(
                               activity.activityId,
@@ -1223,6 +3080,179 @@ export function App() {
                   </div>
                 )}
 
+                {activePlace.placeId === "place_home" &&
+                  activeView?.viewId === "view_home_bedroom" && (
+                    <div className="vn-modal-section">
+                      <h3>Room Lighting &amp; Fixtures</h3>
+                      <div className="vn-btn-grid">
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_bedroom_door
+                              ?.stateTag === "open"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_bedroom_door",
+                              "open",
+                              "closed",
+                            )
+                          }
+                        >
+                          <strong>Room 206 Door</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_bedroom_door
+                              ?.stateTag === "open"
+                              ? "Cracked · Motel Walkway"
+                              : "Deadbolted"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_desk_lamp
+                              ?.stateTag === "on"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_desk_lamp",
+                              "on",
+                              "off",
+                            )
+                          }
+                        >
+                          <strong>Architect Desk Lamp</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_desk_lamp
+                              ?.stateTag === "on"
+                              ? "Lit · Warm Pool"
+                              : "Switched Off"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_ceiling_light
+                              ?.stateTag === "on"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_ceiling_light",
+                              "on",
+                              "off",
+                            )
+                          }
+                        >
+                          <strong>Ceiling Dome Light</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_ceiling_light
+                              ?.stateTag === "on"
+                              ? "On · Full Room"
+                              : "Switched Off"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_blinds
+                              ?.stateTag === "closed"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_blinds",
+                              "closed",
+                              "open",
+                            )
+                          }
+                        >
+                          <strong>Venetian Window Blinds</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_blinds
+                              ?.stateTag === "closed"
+                              ? "Closed · Daylight Dimmed"
+                              : "Open · Natural Sun/Moon"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="vn-action-btn"
+                          onClick={() => {
+                            setActiveDrawer(null);
+                            setWardrobeMirrorOpen(true);
+                          }}
+                        >
+                          <strong>Wardrobe &amp; Mirror</strong>
+                          <span>Change Hair &amp; Outfit</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {activePlace.placeId === "place_home" &&
+                  activeView?.viewId === "view_home_hallway" && (
+                    <div className="vn-modal-section">
+                      <h3>Motel Walkway Lighting &amp; Door</h3>
+                      <div className="vn-btn-grid">
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_front_door
+                              ?.stateTag === "open"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_front_door",
+                              "open",
+                              "closed",
+                            )
+                          }
+                        >
+                          <strong>Stairwell Gate</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_front_door
+                              ?.stateTag === "open"
+                              ? "Open · Courtyard View"
+                              : "Latched"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            mutableProps.propsById.prop_home_hallway_light
+                              ?.stateTag === "on"
+                              ? "vn-action-btn vn-action-btn--active"
+                              : "vn-action-btn"
+                          }
+                          onClick={() =>
+                            handleToggleRoomProp(
+                              "prop_home_hallway_light",
+                              "on",
+                              "off",
+                            )
+                          }
+                        >
+                          <strong>Walkway Bulkhead Lights</strong>
+                          <span>
+                            {mutableProps.propsById.prop_home_hallway_light
+                              ?.stateTag === "on"
+                              ? "On · Warm Overhead"
+                              : "Switched Off"}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                 {accessibleShops.length > 0 ? (
                   accessibleShops.map((shop) => (
                     <div key={shop.shopId} className="vn-modal-section">
@@ -1244,6 +3274,7 @@ export function App() {
                                 shop.shopId,
                                 item.definitionId,
                               );
+                              completeObjective("obj_buy_or_shift");
                             }}
                           >
                             <strong>{item.displayName}</strong>
@@ -1278,6 +3309,7 @@ export function App() {
                               applyNeedsDelta(prev, { stress: 10, hunger: -12 }),
                             );
                             simulationRef.current?.workShift(job.jobId);
+                            completeObjective("obj_buy_or_shift");
                             setActiveDrawer(null);
                           }}
                         >
@@ -1296,6 +3328,7 @@ export function App() {
             </div>
           )}
 
+          {/* Backpack & Storage */}
           {activeDrawer === "bag" && hud && activePlace && (
             <div className="vn-modal-backdrop" role="dialog" aria-label="Backpack and Storage">
               <div className="vn-modal-card">
@@ -1440,11 +3473,16 @@ export function App() {
             </div>
           )}
 
+          {/* Settings — right-docked translucent drawer so live scene updates stay visible */}
           {activeDrawer === "settings" && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Game Settings">
-              <div className="vn-modal-card">
+            <div
+              className="vn-modal-backdrop vn-modal-backdrop--side"
+              role="dialog"
+              aria-label="Game Settings"
+            >
+              <div className="vn-modal-card vn-modal-card--settings">
                 <div className="vn-modal-head">
-                  <h2>Settings &amp; Accessibility</h2>
+                  <h2>Settings &amp; Visuals</h2>
                   <button
                     type="button"
                     className="vn-close-btn"
@@ -1453,9 +3491,14 @@ export function App() {
                     Close
                   </button>
                 </div>
-                <p className="vn-modal-note">
-                  {`Active Performance Profile: ${selectPerformanceProfileForPreferences(a11yPrefs)}`}
-                </p>
+
+                <GraphicsSettingsPanel
+                  materialConfig={materialConfig}
+                  onChangeMaterial={setMaterialConfig}
+                  stagePreview={stagePreview}
+                  onChangePreview={setStagePreview}
+                />
+
                 <div className="vn-modal-section">
                   <h3>Display &amp; Audio</h3>
                   <div className="vn-btn-grid">
@@ -1507,7 +3550,7 @@ export function App() {
                         }))
                       }
                     >
-                      <strong>Low-End Mobile Mode</strong>
+                      <strong>Performance Saver</strong>
                       <span>{a11yPrefs.lowEndMode ? "Enabled" : "Off"}</span>
                     </button>
                     <button
@@ -1524,17 +3567,18 @@ export function App() {
                     </button>
                   </div>
                 </div>
+
                 <div className="vn-modal-section">
                   <h3>Text Scale</h3>
-                  <div className="vn-speed-cluster">
+                  <div className="hud-speed">
                     {TEXT_SCALE_OPTIONS.map((scale) => (
                       <button
                         key={scale}
                         type="button"
                         className={
                           a11yPrefs.textScale === scale
-                            ? "vn-dock-btn vn-dock-btn--active"
-                            : "vn-dock-btn"
+                            ? "hud-speed__btn hud-speed__btn--active"
+                            : "hud-speed__btn"
                         }
                         onClick={() =>
                           setA11yPrefs((prev) => ({ ...prev, textScale: scale }))
@@ -1545,24 +3589,98 @@ export function App() {
                     ))}
                   </div>
                 </div>
+
                 <div className="vn-modal-section">
-                  <button
-                    type="button"
-                    className="vn-title-btn"
-                    onClick={() => {
-                      setActiveDrawer(null);
-                      setDesktopOpen(false);
-                      setActiveStorylet(null);
-                      setScreen("title");
-                    }}
-                  >
-                    Return to Title Screen
-                  </button>
+                  <h3>Admin &amp; Content Authoring</h3>
+                  <div className="vn-btn-grid">
+                    <button
+                      type="button"
+                      className="vn-action-btn"
+                      onClick={() => {
+                        setActiveDrawer(null);
+                        setStudioOpen(true);
+                      }}
+                    >
+                      <strong>Open Game Studio</strong>
+                      <span>Characters, Body Types, Wardrobe &amp; Physics</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           )}
+
+          {/* Physical Room 206 Wardrobe Styling Mirror */}
+          {wardrobeMirrorOpen &&
+            activePlace?.placeId === "place_home" &&
+            activeView?.viewId === "view_home_bedroom" && (() => {
+              const protagonistLiving = studioBundle.characters.find(
+                (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+              );
+              if (!protagonistLiving) return null;
+              return (
+                <WardrobeMirrorModal
+                  bundle={studioBundle}
+                  protagonist={protagonistLiving}
+                  onSaveWardrobe={(nextWardrobe, nextHairColorHex) => {
+                    const nextBundle: GameStudioBundle = {
+                      ...studioBundle,
+                      updatedAtIso: new Date().toISOString(),
+                      characters: studioBundle.characters.map((ch) =>
+                        ch.characterId === PROTAGONIST_CHARACTER_ID
+                          ? {
+                              ...ch,
+                              visualDna: {
+                                ...ch.visualDna,
+                                hairColorHex: nextHairColorHex,
+                              },
+                              activeWardrobe: nextWardrobe,
+                            }
+                          : ch,
+                      ),
+                    };
+                    persistStudioBundleToStorage(nextBundle);
+                    setStudioBundle(nextBundle);
+                    setWardrobeMirrorOpen(false);
+                    setAmbientThought(
+                      "Adjusted my collar and hair in the motel closet mirror.",
+                    );
+                  }}
+                  onClose={() => setWardrobeMirrorOpen(false)}
+                />
+              );
+            })()}
         </>
+      )}
+
+      {/* Full-Screen Admin / Game Studio Overlay (Title Screen & Settings) */}
+      {studioOpen && (
+        <GameStudioOverlay
+          bundle={studioBundle}
+          onApplyBundle={(nextBundle) => {
+            persistStudioBundleToStorage(nextBundle);
+            setStudioBundle(nextBundle);
+            simulationRef.current?.applyStudioNpcCatalog(
+              toLegacyNpcDefinitions(nextBundle.characters),
+            );
+            const protag = nextBundle.characters.find(
+              (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+            );
+            if (protag && hud) {
+              simulationRef.current?.applyCharacterDraft({
+                displayName: protag.displayName,
+                allocatedAttributes: hud.protagonist.baseAttributes,
+                traitIds: hud.protagonist.traitIds,
+                perkIds: hud.protagonist.perkIds,
+                appearance: hud.protagonist.appearance,
+                visualDna: protag.visualDna,
+                modularWardrobe: protag.activeWardrobe,
+                defaultPose: protag.defaultPose,
+              });
+            }
+          }}
+          onClose={() => setStudioOpen(false)}
+        />
       )}
     </main>
   );

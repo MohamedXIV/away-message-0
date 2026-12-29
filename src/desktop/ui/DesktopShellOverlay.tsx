@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from "react";
 
+import { generateBuddyReply } from "../../app/gameFlow";
 import { getOsProfile } from "../../computer/osGenerations";
 import {
   INITIAL_SOFTWARE_CATALOG,
@@ -12,7 +13,7 @@ import {
   type ProgressivePageLoadState,
 } from "../../computer/progressiveInternet";
 import type { MessengerPresence } from "../comms";
-import type { DesktopState, DesktopWindow } from "../contracts";
+import type { DesktopAppId, DesktopState, DesktopWindow } from "../contracts";
 import {
   DESKTOP_ROOT_FOLDER_ID,
   activateDesktopIconDoubleClick,
@@ -27,6 +28,7 @@ import {
   minimizeWindow,
   navigateBrowserSingleClick,
   navigateExplorerFolder,
+  openDesktopApp,
   openLocalFileDoubleClick,
   saveTextFile,
   selectDesktopIcon,
@@ -59,6 +61,9 @@ export interface DesktopShellOverlayProps {
   readonly onStopProcess?: (processId: string) => void;
   readonly onQueueDownload?: (softwareId: string) => void;
   readonly onNavigateUrl?: (url: string) => void;
+  readonly weatherLabel?: string;
+  readonly currentHour?: number;
+  readonly studentRank?: number | null;
 }
 
 const PRESENCE_OPTIONS: readonly MessengerPresence[] = [
@@ -66,6 +71,29 @@ const PRESENCE_OPTIONS: readonly MessengerPresence[] = [
   "away",
   "invisible",
 ];
+
+const START_MENU_APPS: readonly {
+  readonly appId: DesktopAppId;
+  readonly label: string;
+  readonly badge: string;
+}[] = [
+  { appId: "app_file_explorer", label: "My Documents", badge: "DIR" },
+  { appId: "app_browser", label: "Web Browser", badge: "WEB" },
+  { appId: "app_messenger", label: "Away Messenger", badge: "IM" },
+  { appId: "app_email", label: "Hometown Mail", badge: "MAIL" },
+  { appId: "app_notepad", label: "Notepad", badge: "TXT" },
+  { appId: "app_system_info", label: "System Monitor", badge: "SYS" },
+];
+
+function getIconBadge(iconId: string, label: string): { readonly label: string; readonly tone: string } {
+  const key = `${iconId} ${label}`.toLowerCase();
+  if (key.includes("browser") || key.includes("web")) return { label: "WEB", tone: "blue" };
+  if (key.includes("messenger") || key.includes("chat")) return { label: "IM", tone: "amber" };
+  if (key.includes("email") || key.includes("mail")) return { label: "MAIL", tone: "teal" };
+  if (key.includes("notepad") || key.includes(".txt") || key.includes("readme")) return { label: "TXT", tone: "paper" };
+  if (key.includes("system")) return { label: "SYS", tone: "slate" };
+  return { label: "DIR", tone: "gold" };
+}
 
 export function DesktopShellOverlay({
   state,
@@ -85,8 +113,12 @@ export function DesktopShellOverlay({
   onStopProcess,
   onQueueDownload,
   onNavigateUrl,
+  weatherLabel = "Crisp Autumn",
+  currentHour = 9,
+  studentRank = null,
 }: DesktopShellOverlayProps) {
   const [contextIconId, setContextIconId] = useState<string | null>(null);
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
   const [draftNoteName, setDraftNoteName] = useState("");
   const [draftBuffers, setDraftBuffers] = useState<Record<string, string>>({});
   const [urlInput, setUrlInput] = useState(state.browser.currentUrl);
@@ -96,6 +128,55 @@ export function DesktopShellOverlay({
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
   const [loginHandleDraft, setLoginHandleDraft] = useState("senior_2005");
+
+  const handleSendChat = (): void => {
+    const trimmed = chatDraft.trim();
+    if (!trimmed) {
+      return;
+    }
+    const baseNext = sendMessengerMessage(state, trimmed, currentDay, formattedTime);
+    const activeThread = baseNext.messenger.threads.find(
+      (t) => t.threadId === baseNext.messenger.activeThreadId,
+    );
+    if (!activeThread || activeThread.messages.length === 0) {
+      onStateChange(baseNext);
+      setChatDraft("");
+      return;
+    }
+    const liveReply = generateBuddyReply({
+      buddyLabel: activeThread.buddyLabel,
+      playerMessage: trimmed,
+      awayMessage: baseNext.messenger.awayMessage,
+      weatherLabel,
+      hour: currentHour,
+      studentRank,
+    });
+    const nextThreads = baseNext.messenger.threads.map((thread) => {
+      if (thread.threadId !== activeThread.threadId) {
+        return thread;
+      }
+      const lastIndex = thread.messages.length - 1;
+      const lastMsg = thread.messages[lastIndex];
+      if (!lastMsg || lastMsg.senderKind !== "buddy") {
+        return thread;
+      }
+      return {
+        ...thread,
+        messages: [
+          ...thread.messages.slice(0, lastIndex),
+          { ...lastMsg, text: liveReply },
+        ],
+      };
+    });
+    onStateChange({
+      ...baseNext,
+      messenger: {
+        ...baseNext.messenger,
+        threads: nextThreads,
+      },
+    });
+    setChatDraft("");
+  };
 
   const visibleWindows = [...state.windows]
     .filter((win) => !win.minimized)
@@ -499,22 +580,18 @@ export function DesktopShellOverlay({
               className="desktop-input"
               value={chatDraft}
               onChange={(event) => setChatDraft(event.target.value)}
-              placeholder="Type a message..."
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  handleSendChat();
+                }
+              }}
+              placeholder="Type a message and press Enter..."
             />
             <button
               type="button"
-              className="clock-button"
-              onClick={() => {
-                onStateChange(
-                  sendMessengerMessage(
-                    state,
-                    chatDraft,
-                    currentDay,
-                    formattedTime,
-                  ),
-                );
-                setChatDraft("");
-              }}
+              className="clock-button clock-button--active"
+              onClick={handleSendChat}
             >
               Send
             </button>
@@ -746,7 +823,10 @@ export function DesktopShellOverlay({
     <section
       className={eraClass}
       aria-label="In-world desktop computer"
-      onClick={() => setContextIconId(null)}
+      onClick={() => {
+        setContextIconId(null);
+        setStartMenuOpen(false);
+      }}
     >
       <div className="desktop-overlay__topbar">
         <div className="nav-bar__group">
@@ -819,54 +899,65 @@ export function DesktopShellOverlay({
       ) : (
         <div className="desktop-screen">
           <div className="desktop-icons" aria-label="Desktop icons">
-            {state.icons.map((icon) => (
-              <div key={icon.iconId} className="desktop-icon-slot">
-                <button
-                  type="button"
-                  className={
-                    state.selectedIconId === icon.iconId
-                      ? "desktop-icon desktop-icon--selected"
-                      : "desktop-icon"
-                  }
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setContextIconId(null);
-                    onStateChange(selectDesktopIcon(state, icon.iconId));
-                  }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    setContextIconId(null);
-                    onStateChange(
-                      activateDesktopIconDoubleClick(state, icon.iconId),
-                    );
-                  }}
-                  onContextMenu={(event) =>
-                    handleIconContextMenu(event, icon.iconId)
-                  }
-                >
-                  {icon.label}
-                </button>
-                {contextIconId === icon.iconId && (
-                  <div
-                    className="desktop-context-menu"
-                    onClick={(event) => event.stopPropagation()}
+            {state.icons.map((icon) => {
+              const badge = getIconBadge(icon.iconId, icon.label);
+              return (
+                <div key={icon.iconId} className="desktop-icon-slot">
+                  <button
+                    type="button"
+                    className={
+                      state.selectedIconId === icon.iconId
+                        ? "desktop-icon desktop-icon--selected"
+                        : "desktop-icon"
+                    }
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setContextIconId(null);
+                      setStartMenuOpen(false);
+                      onStateChange(selectDesktopIcon(state, icon.iconId));
+                    }}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      setContextIconId(null);
+                      setStartMenuOpen(false);
+                      onStateChange(
+                        activateDesktopIconDoubleClick(state, icon.iconId),
+                      );
+                    }}
+                    onContextMenu={(event) =>
+                      handleIconContextMenu(event, icon.iconId)
+                    }
                   >
-                    <button
-                      type="button"
-                      className="inventory-action"
-                      onClick={() => {
-                        setContextIconId(null);
-                        onStateChange(
-                          activateDesktopIconDoubleClick(state, icon.iconId),
-                        );
-                      }}
+                    <span
+                      className={`desktop-icon__glyph desktop-icon__glyph--${badge.tone}`}
+                      aria-hidden="true"
                     >
-                      Open
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                      {badge.label}
+                    </span>
+                    <span className="desktop-icon__label">{icon.label}</span>
+                  </button>
+                  {contextIconId === icon.iconId && (
+                    <div
+                      className="desktop-context-menu"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="inventory-action"
+                        onClick={() => {
+                          setContextIconId(null);
+                          onStateChange(
+                            activateDesktopIconDoubleClick(state, icon.iconId),
+                          );
+                        }}
+                      >
+                        Open
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <div className="desktop-windows">
@@ -912,25 +1003,101 @@ export function DesktopShellOverlay({
             ))}
           </div>
 
-          <div className="desktop-taskbar">
-            <div className="nav-bar__group">
-              <span className="nav-bar__label">Taskbar</span>
-              {state.windows.map((win) => (
+          {startMenuOpen && (
+            <div
+              className="desktop-start-menu"
+              role="menu"
+              aria-label="Start Menu"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="desktop-start-menu__header">
+                <strong>
+                  {terminal?.accountSession.activeAccountHandle ??
+                    (terminal?.ownership === "public" ? "Guest User" : "senior_2005")}
+                </strong>
+                <span>{osProfile?.displayName ?? "Orion OS 5.0"}</span>
+              </div>
+              <div className="desktop-start-menu__list">
+                {START_MENU_APPS.map((item) => (
+                  <button
+                    key={item.appId}
+                    type="button"
+                    role="menuitem"
+                    className="desktop-start-menu__item"
+                    onClick={() => {
+                      setStartMenuOpen(false);
+                      onStateChange(openDesktopApp(state, item.appId));
+                    }}
+                  >
+                    <span className="desktop-start-menu__badge">{item.badge}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="desktop-start-menu__footer">
                 <button
-                  key={win.windowId}
                   type="button"
-                  className={
-                    state.activeWindowId === win.windowId && !win.minimized
-                      ? "clock-button clock-button--active"
-                      : "clock-button"
-                  }
-                  onClick={() => onStateChange(focusWindow(state, win.windowId))}
+                  className="desktop-start-menu__power"
+                  onClick={() => {
+                    setStartMenuOpen(false);
+                    onStateChange(shutdownDesktop(state));
+                  }}
                 >
-                  {win.title}
+                  Shut Down
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="desktop-start-menu__power"
+                  onClick={() => {
+                    setStartMenuOpen(false);
+                    onExitDesktop();
+                  }}
+                >
+                  Step Away
+                </button>
+              </div>
             </div>
-            <span className="clock-bar__time">{formattedTime}</span>
+          )}
+
+          <div className="desktop-taskbar">
+            <div className="desktop-taskbar__left">
+              <button
+                type="button"
+                className={
+                  startMenuOpen
+                    ? "desktop-start-btn desktop-start-btn--open"
+                    : "desktop-start-btn"
+                }
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setStartMenuOpen((prev) => !prev);
+                }}
+              >
+                Start
+              </button>
+              <div className="desktop-taskbar__apps">
+                {state.windows.map((win) => (
+                  <button
+                    key={win.windowId}
+                    type="button"
+                    className={
+                      state.activeWindowId === win.windowId && !win.minimized
+                        ? "desktop-task-btn desktop-task-btn--active"
+                        : "desktop-task-btn"
+                    }
+                    onClick={() => onStateChange(focusWindow(state, win.windowId))}
+                  >
+                    {win.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="desktop-systray">
+              <span className="desktop-systray__net">
+                {isNetworkConnected ? "ONLINE" : "OFFLINE"}
+              </span>
+              <span className="desktop-systray__clock">{formattedTime}</span>
+            </div>
           </div>
           {(fleetNotice ?? state.statusMessage) && (
             <p className="desktop-status">

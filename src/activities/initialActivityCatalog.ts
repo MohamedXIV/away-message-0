@@ -8,7 +8,7 @@ export const INITIAL_ACTIVITY_CATALOG: ActivityCatalog = {
   shops: [
     {
       shopId: "shop_corner_mart",
-      displayName: "Corner Mart",
+      displayName: "Cedar Corner Market",
       placeId: "place_neighborhood",
       openingHours: [
         {
@@ -43,11 +43,48 @@ export const INITIAL_ACTIVITY_CATALOG: ActivityCatalog = {
         },
       ],
     },
+    {
+      shopId: "shop_starlight_cafe",
+      displayName: "Lantern & Steam Café",
+      placeId: "place_starlight_cafe",
+      openingHours: [
+        {
+          days: [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+          ],
+          openMinuteOfDay: 420,
+          closeMinuteOfDay: 1410,
+        },
+      ],
+      stock: [
+        {
+          definitionId: "item_def_pour_over_coffee",
+          priceCents: 350,
+          initialStock: 8,
+        },
+        {
+          definitionId: "item_def_cafe_cookie",
+          priceCents: 250,
+          initialStock: 6,
+        },
+        {
+          definitionId: "item_def_herbal_tea",
+          priceCents: 300,
+          initialStock: 8,
+        },
+      ],
+    },
   ],
   jobs: [
     {
       jobId: "job_corner_mart_clerk",
-      displayName: "Corner Mart Shift",
+      displayName: "Cedar Market Shift",
       placeId: "place_neighborhood",
       days: [
         "Monday",
@@ -64,6 +101,25 @@ export const INITIAL_ACTIVITY_CATALOG: ActivityCatalog = {
       energyCost: 22,
     },
     {
+      jobId: "job_starlight_cafe_evening",
+      displayName: "Lantern & Steam Evening Shift",
+      placeId: "place_starlight_cafe",
+      days: [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ],
+      earliestStartMinute: 960,
+      latestStartMinute: 1320,
+      durationMinutes: 120,
+      payCents: 2400,
+      energyCost: 20,
+    },
+    {
       jobId: "job_school_library_aide",
       displayName: "Library Aide Shift",
       placeId: "place_school",
@@ -78,21 +134,30 @@ export const INITIAL_ACTIVITY_CATALOG: ActivityCatalog = {
   activities: [
     {
       activityId: "activity_study_home",
-      displayName: "Study at Desk",
+      displayName: "Study at Motel Desk",
       placeId: "place_home",
       durationMinutes: 45,
       energyDelta: -12,
       studyProgressDelta: 10,
-      description: "Review senior-year class notes at your bedroom desk.",
+      description: "Review senior-year class notes under the warm motel lamp.",
+    },
+    {
+      activityId: "activity_boil_kettle_home",
+      displayName: "Make Hot Kettle Tea",
+      placeId: "place_home",
+      durationMinutes: 15,
+      energyDelta: 16,
+      studyProgressDelta: 0,
+      description: "Boil the steel kettle in Room 206 for a quiet mug of tea.",
     },
     {
       activityId: "activity_rest_home",
-      displayName: "Rest on Bed",
+      displayName: "Rest on Motel Bed",
       placeId: "place_home",
       durationMinutes: 60,
       energyDelta: 30,
       studyProgressDelta: 0,
-      description: "Catch your breath and recover energy.",
+      description: "Pull up the patchwork quilt and recover energy.",
     },
     {
       activityId: "activity_attend_class",

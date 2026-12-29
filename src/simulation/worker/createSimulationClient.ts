@@ -20,6 +20,7 @@ import { getUpcomingExamInfo } from "../../narrative/examCycle";
 import {
   INITIAL_NPC_CATALOG,
   listNpcsAtPlace,
+  type NpcDefinition,
 } from "../../narrative/npcSchedules";
 import { INITIAL_WORLD_CATALOG } from "../../world/catalog/initialWorldCatalog";
 import { WorldRegistry } from "../../world/registry";
@@ -28,6 +29,10 @@ import {
   getClockParts,
   type ClockSpeedMultiplier,
 } from "../clock/worldClock";
+import {
+  buildMotelLeaseProjection,
+  createInitialMotelLease,
+} from "../motelLease";
 import { DEFAULT_STARTING_CASH_CENTS } from "../persistence/saveContracts";
 import type { HudProjection } from "../projections";
 import type {
@@ -69,6 +74,11 @@ export interface SimulationClient {
   applyCharacterDraft: (draft: CharacterDraft) => void;
   talkToNpc: (npcId: string, topicId: DialogueTopicId) => void;
   closeDialogue: () => void;
+  payMotelRent: () => void;
+  applyStudioNpcCatalog: (
+    npcs: readonly NpcDefinition[],
+    silent?: boolean,
+  ) => void;
   dispose: () => void;
 }
 
@@ -97,6 +107,10 @@ function createInitialHudProjection(): HudProjection {
       speedMultiplier: initialClock.speedMultiplier,
     },
     cashCents: DEFAULT_STARTING_CASH_CENTS,
+    motelLease: buildMotelLeaseProjection(
+      createInitialMotelLease(),
+      parts.dayNumber,
+    ),
     activePlaceId,
     activeViewId: defaultPlace?.defaultViewId ?? null,
     activeFocusId: null,
@@ -135,6 +149,7 @@ function createInitialHudProjection(): HudProjection {
         npcId: npc.npcId,
         displayName: npc.displayName,
         roleLabel: npc.roleLabel,
+        viewId: npc.viewId,
         activityLabel: npc.activityLabel,
         expression: npc.expression,
         affinity: 10,
@@ -353,6 +368,12 @@ export function createSimulationClient(): SimulationClient {
     },
     closeDialogue: () => {
       sendCommand({ type: "close_dialogue" });
+    },
+    payMotelRent: () => {
+      sendCommand({ type: "pay_motel_rent" });
+    },
+    applyStudioNpcCatalog: (npcs, silent = false) => {
+      sendCommand({ type: "apply_studio_npc_catalog", npcs, silent });
     },
     dispose: () => {
       if (disposed) {

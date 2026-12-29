@@ -1,0 +1,397 @@
+{
+  "vendor": "Mesa",
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "version": "OpenGL ES 3.2 Mesa 25.0.7-2",
+  "glsl": "OpenGL ES GLSL ES 3.20",
+  "atlas": [
+    2048,
+    1809
+  ],
+  "entries": 228,
+  "frames": 122,
+  "maxTextureSize": 16384,
+  "geometryCases": [
+    {
+      "name": "p0-0",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 66.83,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 44,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 6.81,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 333.76,
+      "compositeMs": 31.35,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p0-400",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 17.93,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 44,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 3.06,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 318.97,
+      "compositeMs": 9.34,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p0-1900",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 14.88,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 44,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.52,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 308.79,
+      "compositeMs": 10.25,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p0-2100",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 14.81,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 44,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.06,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 346.8,
+      "compositeMs": 14.42,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p0-2100-overlap",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 13.62,
+      "mapMismatches": [
+        0,
+        50,
+        0,
+        0
+      ],
+      "maxChannelError": 1,
+      "overlapPixels": 1422,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.27,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 332.26,
+      "compositeMs": 19.82,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p0-3200",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 14.92,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 52,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.12,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 312.17,
+      "compositeMs": 10.47,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p1-0",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 14.02,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 48,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.26,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 344.39,
+      "compositeMs": 27.07,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p1-500",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 15.01,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 48,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.31,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 358.9,
+      "compositeMs": 8.97,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    },
+    {
+      "name": "p1-3200",
+      "geometryDrawCalls": 5,
+      "commands": 81,
+      "vertexBytes": 25272,
+      "geometryMs": 17.8,
+      "mapMismatches": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxChannelError": 0,
+      "overlapPixels": 60,
+      "compositeMismatchPixels": 0,
+      "compositeMaxError": 0,
+      "shadowExact": true,
+      "gridMs": 2.28,
+      "gridSize": [
+        144,
+        96
+      ],
+      "gridEnabled": true,
+      "shadowMs": 370.22,
+      "compositeMs": 10.77,
+      "input": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "view": [
+        0,
+        0,
+        1152,
+        768
+      ],
+      "rays": 9
+    }
+  ],
+  "viewportExact": true,
+  "viewportGeometryMs": 10.734362000221154,
+  "viewportTiming": {
+    "gridMs": 1.35,
+    "gridSize": [
+      100,
+      88
+    ],
+    "gridEnabled": true,
+    "shadowMs": 54.77,
+    "compositeMs": 4.19,
+    "input": [
+      0,
+      52,
+      800,
+      704
+    ],
+    "view": [
+      128,
+      244,
+      480,
+      320
+    ],
+    "rays": 9
+  },
+  "limitations": [
+    "native GLES llvmpipe, not browser or hardware GPU",
+    "sampled authored timeline, no real match",
+    "FX overlays omitted, local lights metadata from CPU reference",
+    "binary-alpha source frames; translucent sprites need separate policy"
+  ]
+}

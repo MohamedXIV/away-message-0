@@ -30,10 +30,10 @@ The documentation describes the intended project architecture. The current sourc
 
 ## Non-negotiable boundaries
 
-- Babylon.js is the selected world and presentation runtime. Do not replace it with Phaser, PixiJS, Godot, or another engine.
+- Phaser 4.3 is the selected world and presentation runtime (superseding Babylon.js by explicit user decision). Do not replace it with Babylon.js, PixiJS, Godot, or another engine.
 - React owns application UI and complex interfaces, including the in-world desktop and its apps, dialogue, menus, inventory, and overlays.
-- Babylon owns world rendering, scene presentation, spatial interaction, cameras, lighting, and animation.
-- The simulation is engine-agnostic TypeScript. Never import Babylon, React, DOM, Canvas, or WebGL types into simulation/domain modules.
+- Phaser 4.3 owns world rendering, normal-mapped 2D lighting, GPU cones/filters, scene presentation, spatial interaction, cameras, particles, and animation.
+- The simulation is engine-agnostic TypeScript. Never import Phaser, React, DOM, Canvas, or WebGL types into simulation/domain modules.
 - The intended simulation authority is one dedicated Web Worker. UI and renderers send commands and consume bounded read models; they do not mutate canonical state directly.
 - Inochi2D must sit behind an Away-owned character presentation adapter. Do not spread Inochi-specific APIs through gameplay code.
 - A Place is data and authored presentation, not an engine Scene.

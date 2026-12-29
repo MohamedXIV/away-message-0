@@ -11,7 +11,7 @@
 
 ## Premise
 
-The player lives through an open-ended senior year in a small town. Daily life is shaped by school, part-time work, money, routines, friendships, relationships, local places, travel, and the computer at home. The town and its residents continue to have lives beyond the player's current view.
+The player lives as an independent high-school senior renting **Room 206 at Cedarway Motel** ($140/week) in **Alderbrook**, a cozy, nostalgic cross-cultural town in October 2005 (neither strictly Japanese nor strictly American). Daily life balances weekly motel rent, Alderbrook High classes and recurring exams, part-time shifts (such as Cedar Corner Market and Lantern & Steam Café), routines, relationships, local travel, and the curved Orion CRT computer on the motel desk. The town and its residents continue to have lives beyond the player's current view.
 
 The in-world computer is a meaningful part of the setting, not a menu pasted over the game. It has its own desktop, applications, files, browser, messaging, and online services. All online experiences are simulated game content; the game must never expose the player's real browser or navigate to arbitrary host websites.
 

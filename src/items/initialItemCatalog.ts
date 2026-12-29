@@ -7,24 +7,24 @@ export const INITIAL_ITEM_CATALOG: ItemCatalog = {
   definitions: [
     {
       definitionId: "item_def_house_keys",
-      displayName: "House Keys",
+      displayName: "Motel Room 206 Key",
       category: "key",
       consumable: false,
-      description: "Brass front-door keys on a worn plastic fob.",
+      description: "Brass motel key on a worn cedarwood Room 206 fob.",
     },
     {
       definitionId: "item_def_student_id",
       displayName: "Student ID Card",
       category: "document",
       consumable: false,
-      description: "Laminated 2005 senior-year school ID card.",
+      description: "Laminated 2005 Alderbrook High senior-year ID card.",
     },
     {
       definitionId: "item_def_spiral_notebook",
       displayName: "Spiral Notebook",
       category: "school_supply",
       consumable: false,
-      description: "College-ruled notebook filled with class notes.",
+      description: "College-ruled notebook filled with senior class notes.",
     },
     {
       definitionId: "item_def_granola_bar",
@@ -40,6 +40,27 @@ export const INITIAL_ITEM_CATALOG: ItemCatalog = {
       consumable: false,
       description: "Silver anti-skip CD player with foam headphones.",
     },
+    {
+      definitionId: "item_def_pour_over_coffee",
+      displayName: "House Pour-Over Coffee",
+      category: "consumable",
+      consumable: true,
+      description: "Warm house roast poured fresh at Lantern & Steam Café.",
+    },
+    {
+      definitionId: "item_def_cafe_cookie",
+      displayName: "Cardamom Butter Biscuit",
+      category: "consumable",
+      consumable: true,
+      description: "Crisp spiced café biscuit baked fresh at Lantern & Steam.",
+    },
+    {
+      definitionId: "item_def_herbal_tea",
+      displayName: "Spiced Cedar & Bergamot Tea",
+      category: "consumable",
+      consumable: true,
+      description: "Steaming ceramic mug for chilly Alderbrook evenings.",
+    },
   ],
   containers: [
     {
@@ -50,7 +71,7 @@ export const INITIAL_ITEM_CATALOG: ItemCatalog = {
     },
     {
       containerId: "container_bedroom_desk",
-      displayName: "Bedroom Desk Drawer",
+      displayName: "Motel Desk Drawer",
       ownerKind: "place",
       placeId: "place_home",
       maxItems: 6,

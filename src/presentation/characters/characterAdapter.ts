@@ -2,16 +2,31 @@ import type {
   AppearanceSlot,
   CharacterAppearance,
   CharacterExpression,
+  CharacterPose,
   CharacterProfile,
 } from "../../characters/contracts";
 
-export type CharacterPresentationBackend = "placeholder_2d" | "inochi2d";
+export type CharacterPresentationBackend =
+  | "placeholder_2d"
+  | "layered_2_5d_puppet"
+  | "modular_paper_doll"
+  | "inochi2d";
+
+export interface CharacterPuppetMotionState {
+  readonly gazeX: number;
+  readonly gazeY: number;
+  readonly talking: boolean;
+  readonly springBonesEnabled: boolean;
+  readonly rapier2dEnabled?: boolean;
+}
 
 export interface CharacterRenderHandle {
   readonly characterId: string;
   readonly backend: CharacterPresentationBackend;
   readonly expression: CharacterExpression;
+  readonly pose?: CharacterPose;
   readonly appearance: CharacterAppearance;
+  readonly motion?: CharacterPuppetMotionState;
   readonly disposed: boolean;
 }
 
@@ -19,9 +34,14 @@ export interface CharacterPresentationAdapter {
   readonly backendKind: CharacterPresentationBackend;
   mountCharacter(profile: CharacterProfile): CharacterRenderHandle;
   setExpression(characterId: string, expression: CharacterExpression): void;
+  setPose?(characterId: string, pose: CharacterPose): void;
   updateAppearance(
     characterId: string,
     appearance: CharacterAppearance,
+  ): void;
+  setMotionState?(
+    characterId: string,
+    motion: Partial<CharacterPuppetMotionState>,
   ): void;
   getHandle(characterId: string): CharacterRenderHandle | null;
   unmountCharacter(characterId: string): void;
@@ -38,6 +58,13 @@ export interface Inochi2DRuntimeBridge {
   unloadPuppet(characterId: string): void;
 }
 
+const DEFAULT_MOTION_STATE: CharacterPuppetMotionState = {
+  gazeX: 0,
+  gazeY: 0,
+  talking: false,
+  springBonesEnabled: true,
+};
+
 export class PlaceholderCharacterPresentationAdapter
   implements CharacterPresentationAdapter
 {
@@ -50,6 +77,7 @@ export class PlaceholderCharacterPresentationAdapter
       backend: "placeholder_2d",
       expression: profile.expression,
       appearance: { ...profile.appearance },
+      motion: { ...DEFAULT_MOTION_STATE },
       disposed: false,
     };
     this.handles.set(profile.characterId, handle);
@@ -81,6 +109,98 @@ export class PlaceholderCharacterPresentationAdapter
     this.handles.set(characterId, {
       ...existing,
       appearance: { ...appearance },
+    });
+  }
+
+  public setMotionState(
+    characterId: string,
+    motion: Partial<CharacterPuppetMotionState>,
+  ): void {
+    const existing = this.handles.get(characterId);
+    if (!existing) {
+      return;
+    }
+    this.handles.set(characterId, {
+      ...existing,
+      motion: {
+        ...(existing.motion ?? DEFAULT_MOTION_STATE),
+        ...motion,
+      },
+    });
+  }
+
+  public getHandle(characterId: string): CharacterRenderHandle | null {
+    return this.handles.get(characterId) ?? null;
+  }
+
+  public unmountCharacter(characterId: string): void {
+    this.handles.delete(characterId);
+  }
+
+  public dispose(): void {
+    this.handles.clear();
+  }
+}
+
+export class LayeredPuppetPresentationAdapter
+  implements CharacterPresentationAdapter
+{
+  public readonly backendKind: CharacterPresentationBackend =
+    "layered_2_5d_puppet";
+  private readonly handles = new Map<string, CharacterRenderHandle>();
+
+  public mountCharacter(profile: CharacterProfile): CharacterRenderHandle {
+    const handle: CharacterRenderHandle = {
+      characterId: profile.characterId,
+      backend: "layered_2_5d_puppet",
+      expression: profile.expression,
+      appearance: { ...profile.appearance },
+      motion: { ...DEFAULT_MOTION_STATE },
+      disposed: false,
+    };
+    this.handles.set(profile.characterId, handle);
+    return handle;
+  }
+
+  public setExpression(
+    characterId: string,
+    expression: CharacterExpression,
+  ): void {
+    const existing = this.handles.get(characterId);
+    if (!existing) {
+      return;
+    }
+    this.handles.set(characterId, { ...existing, expression });
+  }
+
+  public updateAppearance(
+    characterId: string,
+    appearance: CharacterAppearance,
+  ): void {
+    const existing = this.handles.get(characterId);
+    if (!existing) {
+      return;
+    }
+    this.handles.set(characterId, {
+      ...existing,
+      appearance: { ...appearance },
+    });
+  }
+
+  public setMotionState(
+    characterId: string,
+    motion: Partial<CharacterPuppetMotionState>,
+  ): void {
+    const existing = this.handles.get(characterId);
+    if (!existing) {
+      return;
+    }
+    this.handles.set(characterId, {
+      ...existing,
+      motion: {
+        ...(existing.motion ?? DEFAULT_MOTION_STATE),
+        ...motion,
+      },
     });
   }
 
@@ -123,6 +243,7 @@ export class Inochi2DCharacterPresentationAdapter
       backend: "inochi2d",
       expression: profile.expression,
       appearance: { ...profile.appearance },
+      motion: { ...DEFAULT_MOTION_STATE },
       disposed: false,
     };
     this.activeHandles.set(profile.characterId, handle);

@@ -78,6 +78,12 @@ import type {
   PlaceFocusProjection,
   SimulationStatus,
 } from "../projections";
+import {
+  buildMotelLeaseProjection,
+  createInitialMotelLease,
+  payWeeklyMotelRent,
+  type MotelLeaseState,
+} from "../motelLease";
 import type { SimulationCommand, SimulationEvent } from "../protocol";
 
 export interface CanonicalSimulationState {
@@ -101,6 +107,7 @@ export interface CanonicalSimulationState {
   readonly activeDialogue: ActiveDialogueTurn | null;
   readonly studentRank: number | null;
   readonly completedExamDays: readonly number[];
+  readonly motelLease: MotelLeaseState;
 }
 
 export class SimulationEngine {
@@ -109,7 +116,7 @@ export class SimulationEngine {
   private readonly itemCatalog: ItemCatalog;
   private readonly activityCatalog: ActivityCatalog;
   private readonly characterRegistry: CharacterContentRegistry;
-  private readonly npcCatalog: readonly NpcDefinition[];
+  private npcCatalog: readonly NpcDefinition[];
   private readonly dialogueRealizer: DialogueRealizer;
   private state: CanonicalSimulationState;
 
@@ -157,6 +164,7 @@ export class SimulationEngine {
       activeDialogue: null,
       studentRank: null,
       completedExamDays: [],
+      motelLease: createInitialMotelLease(),
     };
   }
 
@@ -201,6 +209,7 @@ export class SimulationEngine {
       activeDialogue: null,
       studentRank: save.simulation.studentRank ?? null,
       completedExamDays: save.simulation.completedExamDays ?? [],
+      motelLease: save.simulation.motelLease ?? createInitialMotelLease(),
     });
 
     return [
@@ -223,6 +232,7 @@ export class SimulationEngine {
         npcId: npc.npcId,
         displayName: npc.displayName,
         roleLabel: npc.roleLabel,
+        viewId: npc.viewId,
         activityLabel: npc.activityLabel,
         expression: npc.expression,
         affinity: rel?.affinity ?? 10,
@@ -248,6 +258,10 @@ export class SimulationEngine {
         speedMultiplier: this.state.clock.speedMultiplier,
       },
       cashCents: this.state.cashCents,
+      motelLease: buildMotelLeaseProjection(
+        this.state.motelLease,
+        parts.dayNumber,
+      ),
       activePlaceId: this.state.activePlaceId,
       activeViewId: this.state.activeViewId,
       activeFocusId: this.state.activeFocusId,
@@ -953,6 +967,77 @@ export class SimulationEngine {
         }
 
         this.commit({ activeDialogue: null });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "apply_studio_npc_catalog": {
+        if (command.npcs.length === 0) {
+          return [];
+        }
+        this.npcCatalog = command.npcs;
+        const existingById = new Map(
+          this.state.relationships.map((rel) => [rel.npcId, rel]),
+        );
+        const mergedRelationships = command.npcs.map(
+          (npc) =>
+            existingById.get(npc.npcId) ?? {
+              npcId: npc.npcId,
+              affinity: 10,
+              trust: 10,
+              lastSpokenDay: null,
+            },
+        );
+        this.commit({
+          relationships: mergedRelationships,
+          ...(command.silent
+            ? {}
+            : {
+                lastNotice: `Applied Studio roster (${command.npcs.length} NPCs synced).`,
+              }),
+        });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "pay_motel_rent": {
+        if (this.state.activePlaceId !== "place_home") {
+          this.commit({
+            lastNotice: "Return to Cedarway Motel to pay your weekly rent.",
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const result = payWeeklyMotelRent({
+          lease: this.state.motelLease,
+          cashCents: this.state.cashCents,
+          currentDayNumber: parts.dayNumber,
+        });
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason });
+        } else {
+          this.commit({
+            cashCents: result.cashCents,
+            motelLease: result.lease,
+            lastNotice: result.notice,
+          });
+        }
+
         return [
           {
             type: "hud_projection_updated",

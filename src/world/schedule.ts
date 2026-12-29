@@ -4,12 +4,13 @@ import {
   getClockParts,
   type Weekday,
 } from "../simulation/clock/worldClock";
-import type { PlaceDefinition } from "./contracts";
+import type { OpeningHoursWindow, PlaceDefinition } from "./contracts";
 
 export interface VenueAccessStatus {
   readonly isOpen: boolean;
   readonly reason: string | null;
   readonly nextOpenFormatted: string | null;
+  readonly closesAtFormatted: string | null;
 }
 
 export function formatMinuteOfDay(minuteOfDay: number): string {
@@ -19,13 +20,33 @@ export function formatMinuteOfDay(minuteOfDay: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+export function formatOpeningHoursSummary(
+  windows: readonly OpeningHoursWindow[] | undefined,
+): string {
+  if (!windows || windows.length === 0) {
+    return "Open 24 hours";
+  }
+  const first = windows[0]!;
+  const range = `${formatMinuteOfDay(first.openMinuteOfDay)}–${formatMinuteOfDay(first.closeMinuteOfDay)}`;
+  if (first.days.length === 7) {
+    return `Daily ${range}`;
+  }
+  if (
+    first.days.length === 5 &&
+    !first.days.includes("Saturday") &&
+    !first.days.includes("Sunday")
+  ) {
+    return `Mon–Fri ${range}`;
+  }
+  return `${first.days.map((d) => d.slice(0, 3)).join(", ")} ${range}`;
+}
+
 function findNextOpeningLabel(
-  place: PlaceDefinition,
+  windows: readonly OpeningHoursWindow[],
   currentWeekday: Weekday,
   currentMinuteOfDay: number,
 ): string | null {
-  const windows = place.openingHours;
-  if (!windows || windows.length === 0) {
+  if (windows.length === 0) {
     return null;
   }
 
@@ -61,17 +82,17 @@ function findNextOpeningLabel(
   return null;
 }
 
-export function evaluatePlaceOpeningHours(
-  place: PlaceDefinition,
+export function evaluateOpeningHoursWindows(
+  displayName: string,
+  windows: readonly OpeningHoursWindow[] | undefined,
   totalGameMinutes: number,
 ): VenueAccessStatus {
-  const windows = place.openingHours;
-
   if (!windows || windows.length === 0) {
     return {
       isOpen: true,
       reason: null,
       nextOpenFormatted: null,
+      closesAtFormatted: null,
     };
   }
 
@@ -87,22 +108,35 @@ export function evaluatePlaceOpeningHours(
         isOpen: true,
         reason: null,
         nextOpenFormatted: null,
+        closesAtFormatted: formatMinuteOfDay(window.closeMinuteOfDay),
       };
     }
   }
 
   const nextOpenFormatted = findNextOpeningLabel(
-    place,
+    windows,
     parts.weekday,
     parts.minuteOfDay,
   );
   const reason = nextOpenFormatted
-    ? `${place.displayName} is currently closed. ${nextOpenFormatted}.`
-    : `${place.displayName} is currently closed.`;
+    ? `${displayName} is currently closed. ${nextOpenFormatted}.`
+    : `${displayName} is currently closed.`;
 
   return {
     isOpen: false,
     reason,
     nextOpenFormatted,
+    closesAtFormatted: null,
   };
+}
+
+export function evaluatePlaceOpeningHours(
+  place: PlaceDefinition,
+  totalGameMinutes: number,
+): VenueAccessStatus {
+  return evaluateOpeningHoursWindows(
+    place.displayName,
+    place.openingHours,
+    totalGameMinutes,
+  );
 }

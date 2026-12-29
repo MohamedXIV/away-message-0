@@ -12,17 +12,17 @@ Use Vite, React, and strict TypeScript. Use npm as the package manager. Do not i
 
 ## D-003 — Unified presentation runtime
 
-Babylon.js is the selected world and presentation runtime. Do not add Phaser or PixiJS as a second primary renderer. Babylon is selected for flexibility across illustrated 2D scenes, sprites, 2.5D, isometric 3D, and perspective/full 3D.
+Phaser 4.3 ("Arrakis") is the selected world and presentation runtime (explicitly adopted by user decision, superseding Babylon.js). Do not add Babylon.js, PixiJS, or a second primary renderer. Phaser 4.3 is selected for its native WebGL 2D dynamic lighting (`setLighting(true)` + normal maps + GPU cone spotlights), unified filter pipeline (`Glow`, `ColorMatrix`, `Vignette`), GPU particles, and first-class illustrated 2D visual-novel fidelity.
 
 The engine choice does not dictate the art style. Keep 2D VN presentation first-class.
 
 ## D-004 — React owns complex interface experiences
 
-React owns the in-world desktop, applications, dialogue UI, menus, inventory panels, settings, and other complex interface experiences. Babylon GUI may be used for spatial or world-attached controls when justified, but it does not replace the React application UI.
+React owns the in-world desktop, applications, dialogue UI, menus, inventory panels, settings, and other complex interface experiences. Phaser 4.3 owns the spatial world stage, lighting, filters, particles, and world hotspot zones, without replacing the React application UI.
 
 ## D-005 — Simulation is canonical and engine-agnostic
 
-The simulation is the single source of gameplay truth. It must not depend on Babylon.js, React, DOM, Canvas, or WebGL. The intended runtime authority is one dedicated Web Worker. Renderers and UI send commands and read projections; they do not mutate simulation state directly.
+The simulation is the single source of gameplay truth. It must not depend on Phaser, React, DOM, Canvas, or WebGL. The intended runtime authority is one dedicated Web Worker. Renderers and UI send commands and read projections; they do not mutate simulation state directly.
 
 ## D-006 — Authored places, not a continuous open world
 
@@ -30,7 +30,7 @@ The town is one simulated world organized into districts and places. Presentatio
 
 ## D-007 — Character rendering is replaceable
 
-Inochi2D is the planned foundation for expressive 2D puppets, especially in VN and close-up presentation. Integrate it through an Away-owned adapter. Do not couple character domain data to Inochi-specific APIs. The exact Babylon integration technique remains open.
+Inochi2D is the planned foundation for expressive 2D puppets, especially in VN and close-up presentation. Integrate it through an Away-owned adapter. Do not couple character domain data to Inochi-specific APIs. The exact Phaser integration technique remains open.
 
 ## D-008 — Data-driven content and replaceable art
 
@@ -56,9 +56,9 @@ Right-click is contextual throughout the in-world experience. Local desktop file
 
 Display days as a numeric day counter paired with days of the week (for example, Day 1 — Monday). The world clock runs in continuous real time at a Sims 4-style base time scale of 1 real second per 1 in-game minute (60x), kept configurable through named simulation tuning constants.
 
-## D-014 — Primary presentation mode and placeholder-first asset workflow
+## D-014 — Primary presentation mode and cohesive single-plate neutral-albedo workflow
 
-2D visual-novel presentation is the primary presentation mode built on Babylon.js, while preserving extensibility for 2.5D, isometric 3D, and perspective 3D per place. Because final art assets do not exist yet, implement structured, semantic-ID-keyed placeholders behind the presentation-side asset resolver so final artwork and Inochi2D puppets can replace them without changing simulation or save contracts.
+2D visual-novel presentation with normal-mapped dynamic lighting is the primary presentation mode built on Phaser 4.3, while preserving semantic view/focus presets and replaceable art packs per place. Rooms and districts are authored as cohesive, hand-inked 2005 neutral-albedo single plates (with camera-locked plate swaps reserved strictly for architectural portals such as bedroom and front doors), retiring layered floating furniture cutouts in favor of per-location architectural normal maps, pixel-locked sky/window masks, GPU cone spotlights, and coordinate hotspots. Implement structured, semantic-ID-keyed assets behind the presentation-side resolver so future artwork and Inochi2D puppets can replace them without changing simulation or save contracts.
 
 ## D-015 — Roadmap execution order and initial place progression
 
@@ -83,3 +83,16 @@ Define the rules and contracts for a CK3-inspired point-buy character creation s
 - **Point budget:** Configurable starting budget (default 10 points) spent across core attributes (`intellect`, `charm`, `appearance`, `composure`, `savvy`), positive/negative traits (with mutual-exclusion rules and a trait cap), and optional high-school starting perks.
 - **Visual unlocks:** Portrait and appearance elements support optional `unlockRule` conditions (for example, higher `appearance` or specific traits unlocking extra portrait/styling elements), validated deterministically in pure simulation code (`validateCharacterDraft`) with automatic fallback if requirements are removed.
 - **Lightweight extensibility (aligned with D-010):** Keep attributes, traits, perks, and visual options in mergeable data registries, compute effective stats through a small source-attributed modifier resolver (`{ sourceId, stat, op, value, expiresAt? }`), and express unlock/eligibility checks via a bounded set of typed condition objects rather than a broad custom scripting DSL.
+
+## D-020 — Independent Motel Residence & Cross-Cultural Cozy Town (Alderbrook)
+
+The protagonist lives independently as a high-school senior in **Cedarway Motel (Room 206)** paying a canonical **weekly motel lease ($140/week, 7-day billing cycle)** enforced by the engine-agnostic simulation and physical proximity rules. The town (**Alderbrook**) is a cozy, nostalgic cultural blend (neither strictly Japanese nor strictly American), anchoring core places including Cedarway Motel, Alder Ave. Transit Stop, Cedar Corner Market, Lantern & Steam Café, and Alderbrook High & Ridge Library.
+
+## D-021 — Configurable Multi-Layer 2D PBR-Lite Pipeline & Spritesheet/Rapier2D Stage Motion
+
+Scene plates and foreground occluders (such as Lantern & Steam Café's oak window table) use original de-lit neutral albedo paired with synthesized **normal**, configurable **height** (parallax/relief), **ambient occlusion**, and **emissive** channels (`SurfaceMaterialConfig`). Ambient motion combines 8-frame procedural spritesheets (candle flame, boiling kettle steam, tea steam, window rain glints) with presentation-only **Rapier2D** hanging prop chains (trailing ivy vines, curtain hems).
+
+## D-022 — Layered 2.5D Spring-Bone Character Puppet Behind CharacterPresentationAdapter
+
+Characters render via `LayeredCharacterPuppet` behind `CharacterPresentationAdapter` (preserving the drop-in seam for Inochi2D `.inx` puppets). Puppets support reactive expression switching (`neutral`, `smile`, `shy`, `thoughtful`, `focused`, `surprised`, `tired`), procedural blinking, breathing, talking cadence, pointer gaze tracking, ambient scene tinting, and damped spring-bone secondary motion for hair locks, woven scarves, cardigans, and hairpins.
+

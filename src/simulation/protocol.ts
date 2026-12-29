@@ -4,6 +4,7 @@ import type {
   TerminalDisposition,
 } from "../items/contracts";
 import type { DialogueTopicId } from "../narrative/dialogueSeam";
+import type { NpcDefinition } from "../narrative/npcSchedules";
 import type { ClockSpeedMultiplier, Weekday } from "./clock/worldClock";
 import type { HudProjection, PlaceFocusProjection } from "./projections";
 
@@ -66,7 +67,13 @@ export type SimulationCommand =
       readonly npcId: string;
       readonly topicId: DialogueTopicId;
     }
-  | { readonly type: "close_dialogue" };
+  | { readonly type: "close_dialogue" }
+  | { readonly type: "pay_motel_rent" }
+  | {
+      readonly type: "apply_studio_npc_catalog";
+      readonly npcs: readonly NpcDefinition[];
+      readonly silent?: boolean;
+    };
 
 export type SimulationQuery =
   | { readonly type: "get_hud_projection" }

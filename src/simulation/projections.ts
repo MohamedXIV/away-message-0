@@ -13,6 +13,7 @@ import type {
   ClockSpeedMultiplier,
   Weekday,
 } from "./clock/worldClock";
+import type { MotelLeaseProjection } from "./motelLease";
 
 export type SimulationStatus = "starting" | "running" | "stopped" | "error";
 
@@ -108,6 +109,7 @@ export interface ProjectedNpcPresence {
   readonly npcId: string;
   readonly displayName: string;
   readonly roleLabel: string;
+  readonly viewId: string | null;
   readonly activityLabel: string;
   readonly expression: CharacterExpression;
   readonly affinity: number;
@@ -132,6 +134,7 @@ export interface HudProjection {
   readonly simulationStatus: SimulationStatus;
   readonly clock: ClockProjection;
   readonly cashCents: number;
+  readonly motelLease: MotelLeaseProjection;
   readonly activePlaceId: string | null;
   readonly activeViewId: string | null;
   readonly activeFocusId: string | null;

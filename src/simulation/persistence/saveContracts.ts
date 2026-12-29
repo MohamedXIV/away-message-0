@@ -24,6 +24,10 @@ import {
   type WorldClockState,
 } from "../clock/worldClock";
 import type { CanonicalSimulationState } from "../engine/SimulationEngine";
+import {
+  createInitialMotelLease,
+  type MotelLeaseState,
+} from "../motelLease";
 
 export const SAVE_NAMESPACE = "away-message-0" as const;
 export const CURRENT_SAVE_SCHEMA_VERSION = 1 as const;
@@ -53,6 +57,7 @@ export interface SaveSimulationSnapshotV1 {
   readonly relationships?: readonly RelationshipState[];
   readonly studentRank?: number | null;
   readonly completedExamDays?: readonly number[];
+  readonly motelLease?: MotelLeaseState;
 }
 
 export interface SaveDocumentV1 {
@@ -416,6 +421,7 @@ export function createSaveDocument(
       relationships: state.relationships.map((rel) => ({ ...rel })),
       studentRank: state.studentRank,
       completedExamDays: [...state.completedExamDays],
+      motelLease: { ...state.motelLease },
     },
   };
 }
@@ -562,6 +568,32 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
     return null;
   }
 
+  const rawLease = raw.simulation.motelLease;
+  let motelLease = createInitialMotelLease();
+  if (rawLease !== undefined) {
+    if (
+      !isRecord(rawLease) ||
+      typeof rawLease.motelName !== "string" ||
+      typeof rawLease.roomLabel !== "string" ||
+      typeof rawLease.weeklyRentCents !== "number" ||
+      typeof rawLease.nextDueDay !== "number" ||
+      typeof rawLease.weeksPaidCount !== "number"
+    ) {
+      return null;
+    }
+    motelLease = {
+      motelName: rawLease.motelName,
+      roomLabel: rawLease.roomLabel,
+      weeklyRentCents: Math.max(0, Math.floor(rawLease.weeklyRentCents)),
+      nextDueDay: Math.max(1, Math.floor(rawLease.nextDueDay)),
+      weeksPaidCount: Math.max(0, Math.floor(rawLease.weeksPaidCount)),
+      lastPaidDay:
+        typeof rawLease.lastPaidDay === "number"
+          ? Math.floor(rawLease.lastPaidDay)
+          : null,
+    };
+  }
+
   return {
     namespace: SAVE_NAMESPACE,
     schemaVersion: 1,
@@ -588,6 +620,7 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       relationships,
       studentRank,
       completedExamDays,
+      motelLease,
     },
   };
 }

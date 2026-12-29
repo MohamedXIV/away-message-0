@@ -1,6 +1,7 @@
 import { GAME_MINUTES_PER_DAY } from "../src/simulation/clock/worldClock";
 import { SimulationEngine } from "../src/simulation/engine/SimulationEngine";
 import { INITIAL_WORLD_CATALOG } from "../src/world/catalog/initialWorldCatalog";
+import { computeTownMapAtmosphere } from "../src/world/mapAtmosphere";
 import { WorldRegistry } from "../src/world/registry";
 import { evaluatePlaceOpeningHours } from "../src/world/schedule";
 import {
@@ -121,6 +122,41 @@ export const tests: readonly TestCase[] = [
       assertTrue(
         hud.lastNotice !== null && hud.lastNotice.includes("Insufficient"),
         "Expected insufficient funds notice",
+      );
+    },
+  },
+  {
+    name: "computeTownMapAtmosphere transitions cleanly across morning, sunset, night, and rain",
+    run: () => {
+      const morning = computeTownMapAtmosphere(9 * 60, "clear");
+      assertEqual(morning.phase, "morning");
+      assertEqual(morning.phaseLabel, "Morning");
+      assertEqual(morning.lanternOpacity, 0);
+      assertEqual(morning.moonShimmerOpacity, 0);
+      assertEqual(morning.isRaining, false);
+
+      const sunset = computeTownMapAtmosphere(18 * 60, "clear");
+      assertEqual(sunset.phase, "sunset");
+      assertEqual(sunset.phaseLabel, "Sunset");
+      assertTrue(
+        sunset.lanternOpacity > 0.3 && sunset.lanternOpacity < 1,
+        "Expected sunset to softly warm up town streetlamps",
+      );
+
+      const night = computeTownMapAtmosphere(22 * 60, "clear");
+      assertEqual(night.phase, "night");
+      assertEqual(night.phaseLabel, "Night");
+      assertEqual(night.lanternOpacity, 1);
+      assertTrue(
+        night.moonShimmerOpacity > 0.5,
+        "Expected moonlight shimmer on river at night",
+      );
+
+      const rainyMorning = computeTownMapAtmosphere(9 * 60, "light_rain");
+      assertEqual(rainyMorning.isRaining, true);
+      assertTrue(
+        rainyMorning.lanternOpacity > morning.lanternOpacity,
+        "Expected rainy weather to lift streetlamp glow during daytime",
       );
     },
   },

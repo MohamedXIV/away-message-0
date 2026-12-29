@@ -8,7 +8,10 @@ export type DialogueTopicId =
   | "greeting"
   | "study_notes"
   | "town_talk"
-  | "exam_prep";
+  | "exam_prep"
+  | "cafe_tonight"
+  | "cafe_different"
+  | "cafe_rain";
 
 export type RelationshipTier =
   | "stranger"
@@ -61,20 +64,33 @@ export class OfflineTemplateDialogueRealizer implements DialogueRealizer {
 
   public realize(plan: SemanticUtterancePlan): string {
     const rankFact = plan.facts.find((fact) => fact.startsWith("rank_"));
+    const isNora = plan.speakerNpcId === "npc_lena";
 
     switch (plan.intentId) {
+      case "intent_lena_tonight":
+        return `Trying to catch the brick storefronts before the evening mist swallows the street. The ink dries slower on damp days, which is my excuse for ordering a second mug.`;
+      case "intent_lena_different":
+        return `Hah—guilty. The light off the rain-slick cobblestones is best from this oak table, and nobody minds if I leave charcoal smudges on the napkin. Take the chair across if you want.`;
+      case "intent_lena_rain":
+        return `Good nose—it's their spiced autumn house blend. Pour yourself a cup before it cools down; I asked for two mugs anyway.`;
       case "intent_greet_warm":
-        return `Hey! Good seeing you around today—how's senior year treating you?`;
+        return isNora
+          ? `Hey! Saved you a spot across the candle. Still keeping Room 206 at Cedarway standing?`
+          : `Hey! Good seeing you around today—how's senior year treating you?`;
       case "intent_greet_neutral":
-        return `Hey there. Busy day around town?`;
+        return isNora
+          ? `Afternoon. Pull up the leather chair—I've got spiced house tea, a shortbread biscuit, and way too many rough sketches.`
+          : `Hey there. Busy day around Alderbrook?`;
       case "intent_study_notes":
         return rankFact
           ? `Nice work keeping your study habits up—everyone noticed your latest exam ranking.`
           : `Want to compare notes before the next midterm? Staying ahead makes the ranking way less stressful.`;
       case "intent_town_talk":
-        return `Quiet afternoon in town. Route 1 has been running right on schedule today.`;
+        return isNora
+          ? `My aunt used to run a frame shop near the river bridge. Alderbrook feels half timber mill town, half old brick market square—slow enough to actually hear yourself think.`
+          : `Quiet evening in Alderbrook. Route 1 has been running right on schedule today.`;
       case "intent_exam_prep":
-        return `Midterms come around every couple of weeks—putting in desk time at home really pays off.`;
+        return `Midterms come around every couple of weeks—putting in desk time back at Cedarway really pays off.`;
       default:
         return `Good catching up with you.`;
     }
@@ -115,11 +131,11 @@ export function resolveDialogueTurn(params: {
   const baseAffinityGain =
     params.topicId === "greeting"
       ? 3
-      : params.topicId === "study_notes"
+      : params.topicId === "study_notes" || params.topicId === "exam_prep"
         ? 4
-        : params.topicId === "exam_prep"
-          ? 4
-          : 3;
+        : params.topicId === "cafe_different"
+          ? 5
+          : 4;
 
   const isFirstTalkToday = params.relationship.lastSpokenDay !== params.dayNumber;
   const effectiveGain = isFirstTalkToday
@@ -139,12 +155,24 @@ export function resolveDialogueTurn(params: {
   let expression: CharacterExpression;
 
   switch (params.topicId) {
+    case "cafe_tonight":
+      intentId = "intent_lena_tonight";
+      expression = "smile";
+      break;
+    case "cafe_different":
+      intentId = "intent_lena_different";
+      expression = "shy";
+      break;
+    case "cafe_rain":
+      intentId = "intent_lena_rain";
+      expression = "neutral";
+      break;
     case "greeting":
       intentId =
         tier === "friend" || tier === "close"
           ? "intent_greet_warm"
           : "intent_greet_neutral";
-      expression = tier === "friend" || tier === "close" ? "happy" : "neutral";
+      expression = tier === "friend" || tier === "close" ? "smile" : "neutral";
       break;
     case "study_notes":
       intentId = "intent_study_notes";
@@ -152,7 +180,7 @@ export function resolveDialogueTurn(params: {
       break;
     case "town_talk":
       intentId = "intent_town_talk";
-      expression = "happy";
+      expression = "smile";
       break;
     case "exam_prep":
       intentId = "intent_exam_prep";

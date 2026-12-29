@@ -1,18 +1,16 @@
 # Presentation and Rendering
 
-## Babylon.js is the shared runtime, not an art-style mandate
+## Phaser 4.3 is the shared runtime, not an art-style mandate
 
-Babylon.js is the selected world and presentation runtime. Use it as a flexible renderer for multiple presentation modes:
+Phaser 4.3 ("Arrakis") is the selected world and presentation runtime (superseding Babylon.js by explicit user decision). Use it for high-craft illustrated 2D and 2.5D visual-novel scenes:
 
-1. Illustrated visual-novel scenes — authored background art, layered effects, expressive character presentation, and dialogue.
-2. 2D scenes — sprites, atlases, frame animation, layers, parallax, particles, and camera movement.
-3. 2.5D scenes — layered artwork, depth, planes, selective 3D props, and composited characters.
-4. Isometric 3D — real geometry and lighting with an authored isometric camera.
-5. Perspective 3D — rooms, interiors, objects, and other scenes where real spatial depth adds value.
+1. Illustrated visual-novel scenes — cohesive neutral-albedo single-plate rooms and districts paired with OpenGL 2D architectural normal maps, real-time dynamic lights, GPU cone spotlights, pixel-locked sky/window masks, and camera-locked portal swaps (closed/open doors).
+2. Atmospheric 2D effects — Phaser 4.3 unified filters (`Glow`, `ColorMatrix`, `Vignette`), additive practical emitters, sunbeam dust motes, rain particles, and smooth camera focus zoom/parallax.
+3. Interactive spatial hotspots & expressive characters — lightweight coordinate hotspot zones aligned to single-plate landmarks plus cohesive 2005 cel-shaded character portraits behind an Away-owned presentation adapter.
 
-A single place may use more than one mode when that serves the scene. Do not convert a strong illustrated VN scene into 3D without a clear artistic or gameplay reason.
+Keep 2D VN presentation first-class and avoid forcing illustrated scenes into heavy 3D geometry or floating furniture cutout layers.
 
-## React and Babylon responsibilities
+## React and Phaser responsibilities
 
 React owns the complex interface layer:
 
@@ -21,15 +19,14 @@ React owns the complex interface layer:
 - Dialogue boxes, choices, menus, inventory panels, and overlays
 - Accessibility-friendly interface controls and text
 
-Babylon owns the spatial presentation layer:
+Phaser 4.3 owns the spatial presentation layer:
 
-- World and place rendering
-- Cameras, layers, lights, shadows, particles, and post-processing
-- Spatial picking and world interactions
-- 3D objects, animation, and spatial audio integration points
-- 2D sprites and textured planes when used inside a world scene
+- World and place rendering (`WorldStageScene`)
+- Cameras, dynamic lights (`LightsManager` + GPU cones), normal maps, particles, and unified GPU filters
+- Spatial hotspot zones and world interactions
+- Camera-locked door portal swaps and visual transitions
 
-Use Babylon GUI only when a control genuinely belongs in 3D space. Do not rebuild the full desktop or dialogue UI in Babylon GUI.
+Do not rebuild the full desktop or dialogue UI inside Phaser.
 
 ## Character presentation
 
@@ -37,9 +34,7 @@ Inochi2D is the planned technology for expressive 2D puppets and VN close-ups. I
 
 The game should request semantic actions such as expression, motion, outfit, or appearance changes. Inochi-specific parameter names and WASM details belong inside the adapter.
 
-The exact Babylon integration method is still open. Possible approaches include a transparent 2D overlay, a textured plane inside a Babylon scene, or a native Babylon renderer. Do not assume one is already implemented or expose the choice throughout gameplay code.
-
-If later gameplay requires characters to turn and move freely in 3D, evaluate a separate 3D character representation. Do not discard the 2D puppet pipeline by assumption.
+The exact Phaser integration method is still open (transparent 2D overlay or custom WebGL texture inside Phaser). Do not assume one is already implemented or expose the choice throughout gameplay code.
 
 ## Presentation must not own gameplay
 

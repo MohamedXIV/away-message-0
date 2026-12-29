@@ -210,6 +210,9 @@ export function validateCharacterDraft(
     perkIds: uniquePerkIds,
     appearance: sanitizedAppearance,
     expression: "neutral",
+    pose: draft.defaultPose ?? "relaxed",
+    visualDna: draft.visualDna,
+    modularWardrobe: draft.modularWardrobe,
     modifiers: resolved.appliedModifiers,
     startingCashBonusCents: Math.max(0, resolved.values.starting_cash_cents),
   };
