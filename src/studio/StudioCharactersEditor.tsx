@@ -36,9 +36,11 @@ import {
 } from "../presentation/characters/bespokeAssetCatalog";
 import type { Weekday } from "../simulation/clock/worldClock";
 import type { GameStudioBundle } from "./studioStore";
+import { StudioVideoChromaEditor } from "./StudioVideoChromaEditor";
 
 type CharacterSubTab =
   | "portraits"
+  | "video_chroma"
   | "physics_bounds"
   | "identity"
   | "wardrobe"
@@ -282,6 +284,7 @@ export function StudioCharactersEditor({
         {(
           [
             ["portraits", "Spritesheet & Expressions"],
+            ["video_chroma", "Video & Chroma-Key"],
             ["physics_bounds", "Physics & Bounds"],
             ["identity", "Identity & Engine"],
             ["wardrobe", "DNA & Wardrobe"],
@@ -843,6 +846,14 @@ export function StudioCharactersEditor({
             )}
           </div>
         </div>
+      )}
+
+      {subTab === "video_chroma" && (
+        <StudioVideoChromaEditor
+          character={character}
+          onUpdateCharacter={onUpdateCharacter}
+          onPreviewExpression={onPreviewExpression}
+        />
       )}
 
       {subTab === "physics_bounds" && (

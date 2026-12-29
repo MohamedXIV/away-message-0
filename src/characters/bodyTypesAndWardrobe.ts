@@ -1288,6 +1288,7 @@ export function resolveCharacterVisualState(params: {
     plateOverrideKey,
     plateOverrideUrl,
     spriteSheet,
+    animatedMedia: dna.animatedMedia ?? null,
     physicsBounds,
   };
 }

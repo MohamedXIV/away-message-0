@@ -3,6 +3,7 @@ import {
   resolveBespokeExpressionAssetKey,
   type BoundedSpringSwayState,
 } from "../../characters/bespokeSpritesheetDefaults";
+import { resolveCharacterAnimatedMediaSlot } from "../../characters/chromaKeyMath";
 import type {
   CharacterPhysicsBounds,
   ResolvedCharacterVisualState,
@@ -10,6 +11,10 @@ import type {
 import type { PhysicsChainPose } from "../physics/characterPhysicsRig";
 import type { TimeOfDayPhase } from "../vn/VnSceneArt";
 import { resolveBespokeAssetUrl } from "./bespokeAssetCatalog";
+import {
+  drawBakedSpritesheetFrame,
+  drawLiveChromaVideoFrame,
+} from "./chromaVideoEngine";
 
 /**
  * Presentation-only renderer for Bespoke Per-Character Expression Spritesheets
@@ -139,6 +144,7 @@ function drawBoundedPhysicsDebugOverlay(params: {
   readonly rapierDx: number;
   readonly bounds: CharacterPhysicsBounds;
   readonly physicsPoses: readonly PhysicsChainPose[];
+  readonly mediaBadge?: string;
 }): void {
   const {
     ctx,
@@ -151,6 +157,7 @@ function drawBoundedPhysicsDebugOverlay(params: {
     rapierDx,
     bounds,
     physicsPoses,
+    mediaBadge,
   } = params;
 
   ctx.save();
@@ -246,7 +253,8 @@ function drawBoundedPhysicsDebugOverlay(params: {
 
   // 5. Compact telemetry pill inside canvas debug mode only
   const rapierCount = physicsPoses.filter((p) => p.engineActive === "rapier2d").length;
-  const label = `Bounds: ±${bounds.maxChainAngleDeg.toFixed(0)}° · ±${bounds.maxChainDisplacementPx.toFixed(0)}px · Sway ${bounds.headSwayMaxDeg.toFixed(1)}° · ${rapierCount > 0 ? "Rapier2D" : "Spring"}`;
+  const mediaSuffix = mediaBadge ? ` · ${mediaBadge}` : "";
+  const label = `Bounds: ±${bounds.maxChainAngleDeg.toFixed(0)}° · ±${bounds.maxChainDisplacementPx.toFixed(0)}px · Sway ${bounds.headSwayMaxDeg.toFixed(1)}° · ${rapierCount > 0 ? "Rapier2D" : "Spring"}${mediaSuffix}`;
   ctx.font = "600 11px 'IBM Plex Mono', monospace";
   const textW = ctx.measureText(label).width;
   ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
@@ -428,9 +436,21 @@ export function renderBespokeCharacterPortrait(
   // Talk cadence micro-lift (gentle 1.2px speaking bounce)
   const talkLiftY = motionActive && speakingOpen ? -Math.min(1.5, talkOpen * 1.4) : 0;
 
-  // Compute crisp waist-anchored portrait dimensions
+  const activeAnimatedSlot = resolveCharacterAnimatedMediaSlot(
+    visualState.animatedMedia,
+    visualState.expression,
+    speakingOpen,
+    reducedMotion,
+  );
+
+  // Compute crisp waist-anchored portrait dimensions (uses animated slot aspect if present and ready)
+  const fallbackAspect = primaryImg
+    ? primaryImg.naturalWidth / Math.max(1, primaryImg.naturalHeight)
+    : 512 / 560;
   const aspect =
-    primaryImg.naturalWidth / Math.max(1, primaryImg.naturalHeight);
+    activeAnimatedSlot && activeAnimatedSlot.frameWidth > 0 && activeAnimatedSlot.frameHeight > 0
+      ? activeAnimatedSlot.frameWidth / activeAnimatedSlot.frameHeight
+      : fallbackAspect;
   const clampedScale = Math.max(0.84, Math.min(1.12, visualState.heightScale * sheet.scale));
   const targetH = height * 0.96 * clampedScale;
   const targetW = targetH * aspect;
@@ -457,17 +477,47 @@ export function renderBespokeCharacterPortrait(
   targetCtx.scale(breathScaleX, breathScaleY);
   targetCtx.translate(-pivotX, -pivotY);
 
-  if (prevImg && activeImg && prevImg !== activeImg && easedFade < 0.995) {
-    const prevAlpha = Math.pow(1 - easedFade, 1.8);
-    if (prevAlpha > 0.01) {
-      targetCtx.globalAlpha = prevAlpha;
-      targetCtx.drawImage(prevImg, drawX, drawY, targetW, targetH);
+  let drewAnimated = false;
+  let mediaBadge: string | undefined;
+  if (activeAnimatedSlot) {
+    if (activeAnimatedSlot.mode === "baked_spritesheet") {
+      drewAnimated = drawBakedSpritesheetFrame({
+        targetCtx,
+        slot: activeAnimatedSlot,
+        elapsedSec,
+        drawX,
+        drawY,
+        drawW: targetW,
+        drawH: targetH,
+      });
+      if (drewAnimated) mediaBadge = `Sheet ${activeAnimatedSlot.fps}fps`;
+    } else {
+      drewAnimated = drawLiveChromaVideoFrame({
+        targetCtx,
+        slot: activeAnimatedSlot,
+        drawX,
+        drawY,
+        drawW: targetW,
+        drawH: targetH,
+      });
+      if (drewAnimated) mediaBadge = "Live Video";
     }
-    targetCtx.globalAlpha = easedFade;
-    targetCtx.drawImage(activeImg, drawX, drawY, targetW, targetH);
-    targetCtx.globalAlpha = 1;
-  } else {
-    targetCtx.drawImage(primaryImg, drawX, drawY, targetW, targetH);
+  }
+
+  // Automatic seamless fallback to bespoke still expression portraits whenever no video/sheet is active or ready
+  if (!drewAnimated) {
+    if (prevImg && activeImg && prevImg !== activeImg && easedFade < 0.995) {
+      const prevAlpha = Math.pow(1 - easedFade, 1.8);
+      if (prevAlpha > 0.01) {
+        targetCtx.globalAlpha = prevAlpha;
+        targetCtx.drawImage(prevImg, drawX, drawY, targetW, targetH);
+      }
+      targetCtx.globalAlpha = easedFade;
+      targetCtx.drawImage(activeImg, drawX, drawY, targetW, targetH);
+      targetCtx.globalAlpha = 1;
+    } else {
+      targetCtx.drawImage(primaryImg, drawX, drawY, targetW, targetH);
+    }
   }
   targetCtx.restore();
 
@@ -488,6 +538,7 @@ export function renderBespokeCharacterPortrait(
       rapierDx,
       bounds,
       physicsPoses,
+      mediaBadge,
     });
   }
 

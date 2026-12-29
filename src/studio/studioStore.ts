@@ -360,6 +360,19 @@ export function validateStudioBundle(
       }
     }
 
+    if (char.visualDna.animatedMedia) {
+      for (const [slotKey, slotCfg] of Object.entries(char.visualDna.animatedMedia.slots)) {
+        if (slotCfg && slotCfg.slotId.includes(":")) {
+          issues.push({
+            severity: "error",
+            domain: "characters",
+            entityId: char.characterId,
+            message: `Animated media slot "${slotKey}" ID must not contain colons.`,
+          });
+        }
+      }
+    }
+
     for (const slot of WARDROBE_SLOTS) {
       const partId = char.activeWardrobe[slot];
       const part = partMap.get(partId);
@@ -589,6 +602,12 @@ export function duplicateLivingCharacter(
             ...source.visualDna.spriteSheet,
             sheetId: `sheet_${newId}`,
             frameMap: { ...source.visualDna.spriteSheet.frameMap },
+          }
+        : undefined,
+      animatedMedia: source.visualDna.animatedMedia
+        ? {
+            ...source.visualDna.animatedMedia,
+            slots: { ...source.visualDna.animatedMedia.slots },
           }
         : undefined,
       physicsBounds: source.visualDna.physicsBounds

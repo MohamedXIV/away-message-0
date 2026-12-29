@@ -26,6 +26,13 @@ import {
   PHYSICS_BOUNDS_LIMITS,
   resolveBespokeExpressionAssetKey,
 } from "../src/characters/bespokeSpritesheetDefaults";
+import {
+  applyChromaKeyToRgbaBuffer,
+  computeSpritesheetFrameCoords,
+  computeSpritesheetGridLayout,
+  DEFAULT_CHROMA_KEY_SETTINGS,
+  resolveCharacterAnimatedMediaSlot,
+} from "../src/characters/chromaKeyMath";
 import { CHARACTER_EXPRESSIONS } from "../src/characters/contracts";
 import {
   applyGradientMapToRgba,
@@ -477,6 +484,91 @@ export const tests = [
         assert.equal(noraParsed?.visualDna.spriteSheet?.frameMap.happy, "nora_happy");
         assert.equal(noraParsed?.visualDna.physicsBounds?.maxChainAngleDeg, 10);
       }
+    },
+  },
+  {
+    name: "chroma-key YCbCr matting clears green screen, despills hair edges, packs spritesheets, and falls back to still expressions",
+    run: () => {
+      // 4x1 RGBA strip: [pure green bg, warm skin, chestnut hair with green spill, pure green bg]
+      const buf = new Uint8ClampedArray([
+        0, 255, 0, 255,
+        228, 178, 148, 255,
+        92, 132, 74, 255,
+        12, 245, 18, 255,
+      ]);
+      applyChromaKeyToRgbaBuffer(buf, 4, 1, {
+        ...DEFAULT_CHROMA_KEY_SETTINGS,
+        edgeChokePx: 0,
+      });
+
+      // Pure green pixels keyed cleanly to transparent
+      assert.equal(buf[3], 0);
+      assert.equal(buf[15], 0);
+      // Warm skin remains solid opaque
+      assert.equal(buf[7], 255);
+      // Green spill on hair pixel is suppressed (G brought closer to avg(R, B) = 83)
+      assert.ok(buf[9]! < 132, `Expected green channel spill suppression, got ${buf[9]}`);
+      assert.ok(buf[11]! > 150, "Hair pixel should stay visible after despill");
+
+      // Spritesheet grid packer respects texture bounds and loops frames deterministically
+      const layout = computeSpritesheetGridLayout(36, 350, 384, 4096);
+      assert.ok(layout.sheetWidth <= 4096 && layout.sheetHeight <= 4096);
+      assert.equal(layout.frameCount, 36);
+      const f0 = computeSpritesheetFrameCoords(0, {
+        fps: 12,
+        frameCount: 36,
+        cols: layout.cols,
+        frameWidth: layout.frameWidth,
+        frameHeight: layout.frameHeight,
+        playbackRate: 1,
+      });
+      const f12 = computeSpritesheetFrameCoords(1.0, {
+        fps: 12,
+        frameCount: 36,
+        cols: layout.cols,
+        frameWidth: layout.frameWidth,
+        frameHeight: layout.frameHeight,
+        playbackRate: 1,
+      });
+      assert.equal(f0.frameIndex, 0);
+      assert.equal(f12.frameIndex, 12);
+
+      // Animated media resolver returns active slot when mapped, and null (still portrait fallback) when unmapped or reducedMotion
+      const animCfg = {
+        enabled: true,
+        fallbackToDefaultLoop: true,
+        fallbackToStillPortraits: true,
+        slots: {
+          neutral: {
+            slotId: "anim_nora_neutral",
+            label: "Neutral",
+            mode: "live_video" as const,
+            mediaUrl: "blob_demo_neutral",
+            fps: 12,
+            frameCount: 36,
+            cols: 6,
+            rows: 6,
+            frameWidth: 350,
+            frameHeight: 384,
+            playbackRate: 1,
+            chromaKey: DEFAULT_CHROMA_KEY_SETTINGS,
+          },
+        },
+      };
+      assert.equal(
+        resolveCharacterAnimatedMediaSlot(animCfg, "neutral", false, false)?.slotId,
+        "anim_nora_neutral",
+      );
+      // Unmapped expression falls back cleanly to still bespoke portrait (returns null)
+      assert.equal(
+        resolveCharacterAnimatedMediaSlot(animCfg, "surprised", false, false),
+        null,
+      );
+      // Reduced motion disables video loops and falls back to still bespoke portrait
+      assert.equal(
+        resolveCharacterAnimatedMediaSlot(animCfg, "neutral", false, true),
+        null,
+      );
     },
   },
 ];

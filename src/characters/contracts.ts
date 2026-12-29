@@ -321,6 +321,44 @@ export interface CharacterSpriteSheetConfig {
   readonly offsetY: number;
 }
 
+export type AnimatedPortraitPlaybackMode = "live_video" | "baked_spritesheet";
+
+export type AnimatedMediaSlotKey = CharacterExpression | "default" | "talk_open";
+
+export interface ChromaKeySettings {
+  readonly enabled: boolean;
+  readonly keyColorHex: string;
+  readonly similarity: number;
+  readonly smoothness: number;
+  readonly spillSuppression: number;
+  readonly edgeChokePx: number;
+}
+
+export interface AnimatedExpressionMediaSlot {
+  readonly slotId: string;
+  readonly label: string;
+  readonly mode: AnimatedPortraitPlaybackMode;
+  readonly mediaUrl: string;
+  readonly sourceVideoUrl?: string;
+  readonly fps: number;
+  readonly frameCount: number;
+  readonly cols: number;
+  readonly rows: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  readonly playbackRate: number;
+  readonly chromaKey: ChromaKeySettings;
+}
+
+export interface CharacterAnimatedMediaConfig {
+  readonly enabled: boolean;
+  readonly fallbackToDefaultLoop: boolean;
+  readonly fallbackToStillPortraits: boolean;
+  readonly slots: Readonly<
+    Partial<Record<AnimatedMediaSlotKey, AnimatedExpressionMediaSlot>>
+  >;
+}
+
 export interface CharacterVisualDna {
   readonly bodyTypeId: string;
   readonly heightCm: number;
@@ -333,6 +371,7 @@ export interface CharacterVisualDna {
   readonly observableTraits: readonly string[];
   readonly renderMode: CharacterRenderMode;
   readonly spriteSheet?: CharacterSpriteSheetConfig;
+  readonly animatedMedia?: CharacterAnimatedMediaConfig;
   readonly physicsBounds?: CharacterPhysicsBounds;
   readonly portraitPlateOverrides?: Readonly<Record<string, string>>;
 }
@@ -490,5 +529,6 @@ export interface ResolvedCharacterVisualState {
   readonly plateOverrideKey: string;
   readonly plateOverrideUrl: string | null;
   readonly spriteSheet: CharacterSpriteSheetConfig | null;
+  readonly animatedMedia: CharacterAnimatedMediaConfig | null;
   readonly physicsBounds: CharacterPhysicsBounds;
 }
