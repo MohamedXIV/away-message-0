@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { resolveBakePainterlyConfig } from "../src/presentation/characters/chromaVideoEngine";
 import {
   DEFAULT_SURFACE_MATERIAL_CONFIG,
   applyPainterlyPresetToMaterial,
@@ -79,6 +80,26 @@ export const tests = [
       assert.equal(off.enablePainterlyUnifier, false);
       assert.equal(off.painterlyStrength, 0);
       assert.deepEqual(resolvePainterlyPreset("off"), PAINTERLY_UNIFIER_PRESETS.off);
+    },
+  },
+  {
+    name: "resolveBakePainterlyConfig resolves live Graphics Lab or explicit presets for Studio export",
+    run: () => {
+      assert.equal(resolveBakePainterlyConfig(false, "soft_painterly"), null);
+      assert.equal(resolveBakePainterlyConfig(true, "off"), null);
+
+      const explicitSoft = resolveBakePainterlyConfig(true, "soft_painterly");
+      assert.deepEqual(explicitSoft, PAINTERLY_UNIFIER_PRESETS.soft_painterly);
+
+      setActivePainterlyUnifierConfig(PAINTERLY_UNIFIER_PRESETS.storybook_gouache);
+      const fromLive = resolveBakePainterlyConfig(true, "live_graphics_lab");
+      assert.deepEqual(fromLive, PAINTERLY_UNIFIER_PRESETS.storybook_gouache);
+
+      setActivePainterlyUnifierConfig(PAINTERLY_UNIFIER_PRESETS.off);
+      assert.equal(resolveBakePainterlyConfig(true, "live_graphics_lab"), null);
+
+      // Restore runtime default
+      setActivePainterlyUnifierConfig(DEFAULT_PAINTERLY_UNIFIER_CONFIG);
     },
   },
   {

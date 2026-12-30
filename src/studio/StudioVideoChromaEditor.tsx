@@ -18,6 +18,8 @@ import {
 } from "../characters/contracts";
 import {
   bakeVideoToTransparentSpritesheet,
+  resolveBakePainterlyConfig,
+  type BakePainterlyPresetOption,
   type BakedSpritesheetResult,
 } from "../presentation/characters/chromaVideoEngine";
 
@@ -51,6 +53,9 @@ export function StudioVideoChromaEditor({
   const [bakeFps, setBakeFps] = useState(12);
   const [bakeMaxDurationSec, setBakeMaxDurationSec] = useState(3.5);
   const [bakeFrameHeight, setBakeFrameHeight] = useState(384);
+  const [bakePainterlyEnabled, setBakePainterlyEnabled] = useState(false);
+  const [bakePainterlyPreset, setBakePainterlyPreset] =
+    useState<BakePainterlyPresetOption>("live_graphics_lab");
   const [bakingStatus, setBakingStatus] = useState<string | null>(null);
   const [bakeError, setBakeError] = useState<string | null>(null);
   const [lastBakeResult, setLastBakeResult] =
@@ -211,6 +216,10 @@ export function StudioVideoChromaEditor({
       setBakeError("Upload a 3–4s chroma-key video first before baking a spritesheet.");
       return;
     }
+    const painterlyConfig = resolveBakePainterlyConfig(
+      bakePainterlyEnabled,
+      bakePainterlyPreset,
+    );
     setBakeError(null);
     setBakingStatus("Decoding video frames...");
     try {
@@ -220,8 +229,11 @@ export function StudioVideoChromaEditor({
         maxDurationSec: bakeMaxDurationSec,
         targetFrameHeight: bakeFrameHeight,
         chromaKey: currentChroma,
+        painterlyUnifier: painterlyConfig,
         onProgress: (_ratio, frameIdx, total) => {
-          setBakingStatus(`Keying & packing frame ${frameIdx} / ${total}...`);
+          setBakingStatus(
+            `Keying${painterlyConfig ? " + painterly" : ""} & packing frame ${frameIdx} / ${total}...`,
+          );
         },
       });
       setLastBakeResult(baked);
@@ -608,6 +620,35 @@ export function StudioVideoChromaEditor({
           </label>
         </div>
 
+        <div className="studio-grid-2">
+          <label className="studio-toggle-row">
+            <input
+              type="checkbox"
+              checked={bakePainterlyEnabled}
+              onChange={(e) => setBakePainterlyEnabled(e.target.checked)}
+            />
+            <span>Bake Painterly Style Unifier into Spritesheet Frames</span>
+          </label>
+
+          <label className="studio-field">
+            <span>Painterly Bake Preset</span>
+            <select
+              value={bakePainterlyPreset}
+              disabled={!bakePainterlyEnabled}
+              onChange={(e) =>
+                setBakePainterlyPreset(
+                  e.target.value as BakePainterlyPresetOption,
+                )
+              }
+            >
+              <option value="live_graphics_lab">Match Live Graphics Lab</option>
+              <option value="subtle_studio">Subtle Studio (Default)</option>
+              <option value="soft_painterly">Soft Painterly</option>
+              <option value="storybook_gouache">Storybook Gouache</option>
+            </select>
+          </label>
+        </div>
+
         {activeSlot?.mode === "baked_spritesheet" && (
           <div className="studio-grid-3">
             <label className="studio-field">
@@ -681,7 +722,7 @@ export function StudioVideoChromaEditor({
 
         {lastBakeResult && (
           <p className="studio-inline-meta">
-            {`Baked ${lastBakeResult.frameCount} transparent frames (${lastBakeResult.cols}×${lastBakeResult.rows} grid, ${lastBakeResult.sheetWidth}×${lastBakeResult.sheetHeight}px @ ${lastBakeResult.fps}fps) and applied to ${character.shortName}.`}
+            {`Baked ${lastBakeResult.frameCount} transparent frames (${lastBakeResult.cols}×${lastBakeResult.rows} grid, ${lastBakeResult.sheetWidth}×${lastBakeResult.sheetHeight}px @ ${lastBakeResult.fps}fps${lastBakeResult.painterlyApplied ? " · Painterly Baked" : ""}) and applied to ${character.shortName}.`}
           </p>
         )}
       </div>
