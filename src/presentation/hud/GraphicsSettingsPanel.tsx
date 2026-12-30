@@ -2,12 +2,16 @@ import {
   DEFAULT_STAGE_PREVIEW_CONFIG,
   DEFAULT_SURFACE_MATERIAL_CONFIG,
   applyPainterlyPresetToMaterial,
+  extractPainterlyConfigFromMaterial,
   type StageAtmospherePreviewConfig,
   type StageTimePreviewPreset,
   type StageWeatherPreviewPreset,
   type SurfaceMaterialConfig,
 } from "../phaser/layeredMaterialPipeline";
-import type { PainterlyUnifierPresetId } from "../shaders/painterlyUnifierShader";
+import {
+  setActivePainterlyUnifierConfig,
+  type PainterlyUnifierPresetId,
+} from "../shaders/painterlyUnifierShader";
 
 export interface GraphicsSettingsPanelProps {
   readonly materialConfig: SurfaceMaterialConfig;
@@ -104,8 +108,13 @@ export function GraphicsSettingsPanel({
   stagePreview,
   onChangePreview,
 }: GraphicsSettingsPanelProps) {
+  const applyMaterialUpdate = (next: SurfaceMaterialConfig): void => {
+    setActivePainterlyUnifierConfig(extractPainterlyConfigFromMaterial(next));
+    onChangeMaterial(next);
+  };
+
   const toggleFlag = (key: MaterialBooleanKey): void => {
-    onChangeMaterial({
+    applyMaterialUpdate({
       ...materialConfig,
       [key]: !materialConfig[key],
     });
@@ -153,7 +162,7 @@ export function GraphicsSettingsPanel({
             type="button"
             className="vn-reset-btn"
             onClick={() => {
-              onChangeMaterial(DEFAULT_SURFACE_MATERIAL_CONFIG);
+              applyMaterialUpdate(DEFAULT_SURFACE_MATERIAL_CONFIG);
               onChangePreview(DEFAULT_STAGE_PREVIEW_CONFIG);
             }}
           >
@@ -219,7 +228,7 @@ export function GraphicsSettingsPanel({
               type="button"
               className="vn-preset-btn"
               onClick={() =>
-                onChangeMaterial(
+                applyMaterialUpdate(
                   applyPainterlyPresetToMaterial(materialConfig, preset.id),
                 )
               }
@@ -241,7 +250,7 @@ export function GraphicsSettingsPanel({
               step={0.02}
               value={materialConfig.painterlyStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   enablePainterlyUnifier: Number(e.target.value) > 0,
                   painterlyStrength: Number(e.target.value),
@@ -262,7 +271,7 @@ export function GraphicsSettingsPanel({
               step={1}
               value={materialConfig.painterlyBrushRadius}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   painterlyBrushRadius: Number(e.target.value),
                 })
@@ -282,7 +291,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.painterlyEdgePreservation}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   painterlyEdgePreservation: Number(e.target.value),
                 })
@@ -302,7 +311,7 @@ export function GraphicsSettingsPanel({
               step={0.005}
               value={materialConfig.painterlyCanvasGrain}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   painterlyCanvasGrain: Number(e.target.value),
                 })
@@ -322,7 +331,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.painterlyColorHarmony}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   painterlyColorHarmony: Number(e.target.value),
                 })
@@ -348,7 +357,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.mistDensity}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   mistDensity: Number(e.target.value),
                 })
@@ -368,7 +377,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.bloomIntensity}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   bloomIntensity: Number(e.target.value),
                 })
@@ -388,7 +397,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.dofStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   dofStrength: Number(e.target.value),
                 })
@@ -408,7 +417,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.aerialHazeStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   aerialHazeStrength: Number(e.target.value),
                 })
@@ -428,7 +437,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.envReflectStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   envReflectStrength: Number(e.target.value),
                 })
@@ -448,7 +457,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.windowCondensationStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   windowCondensationStrength: Number(e.target.value),
                 })
@@ -474,7 +483,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.normalStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   normalStrength: Number(e.target.value),
                 })
@@ -494,7 +503,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.aoStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   aoStrength: Number(e.target.value),
                 })
@@ -514,7 +523,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.emissiveIntensity}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   emissiveIntensity: Number(e.target.value),
                 })
@@ -534,7 +543,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.windStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   windStrength: Number(e.target.value),
                 })
@@ -554,7 +563,7 @@ export function GraphicsSettingsPanel({
               step={0.05}
               value={materialConfig.parallaxStrength}
               onChange={(e) =>
-                onChangeMaterial({
+                applyMaterialUpdate({
                   ...materialConfig,
                   parallaxStrength: Number(e.target.value),
                 })

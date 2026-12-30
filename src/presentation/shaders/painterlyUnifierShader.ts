@@ -69,6 +69,23 @@ export const PAINTERLY_UNIFIER_PRESETS: Readonly<
 export const DEFAULT_PAINTERLY_UNIFIER_CONFIG: PainterlyUnifierConfig =
   PAINTERLY_UNIFIER_PRESETS.subtle_studio;
 
+let activePainterlyUnifierConfig: PainterlyUnifierConfig =
+  DEFAULT_PAINTERLY_UNIFIER_CONFIG;
+
+export function getActivePainterlyUnifierConfig(): PainterlyUnifierConfig {
+  return activePainterlyUnifierConfig;
+}
+
+export function setActivePainterlyUnifierConfig(
+  partial: Partial<PainterlyUnifierConfig>,
+): PainterlyUnifierConfig {
+  activePainterlyUnifierConfig = normalizePainterlyConfig({
+    ...activePainterlyUnifierConfig,
+    ...partial,
+  });
+  return activePainterlyUnifierConfig;
+}
+
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return value < min ? min : value > max ? max : value;
