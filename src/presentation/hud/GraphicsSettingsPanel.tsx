@@ -1,11 +1,13 @@
 import {
   DEFAULT_STAGE_PREVIEW_CONFIG,
   DEFAULT_SURFACE_MATERIAL_CONFIG,
+  applyPainterlyPresetToMaterial,
   type StageAtmospherePreviewConfig,
   type StageTimePreviewPreset,
   type StageWeatherPreviewPreset,
   type SurfaceMaterialConfig,
 } from "../phaser/layeredMaterialPipeline";
+import type { PainterlyUnifierPresetId } from "../shaders/painterlyUnifierShader";
 
 export interface GraphicsSettingsPanelProps {
   readonly materialConfig: SurfaceMaterialConfig;
@@ -56,12 +58,23 @@ const LIGHTING_TOGGLES: readonly ToggleItem[] = [
 ];
 
 const SHADER_TOGGLES: readonly ToggleItem[] = [
+  { key: "enablePainterlyUnifier", label: "Painterly Style Unifier" },
   { key: "enableFoliageSway", label: "Tree Wind Sway" },
   { key: "enableWindowRainGlass", label: "Rain-on-Glass Refraction" },
   { key: "enableWetGroundShader", label: "Wet Ground Ripples" },
   { key: "enableParallax", label: "Depth Parallax" },
   { key: "enablePhysicsProps", label: "Physics Props" },
   { key: "enableSpringBones", label: "Foreground Sway" },
+];
+
+const PAINTERLY_PRESETS: readonly {
+  readonly id: PainterlyUnifierPresetId;
+  readonly label: string;
+}[] = [
+  { id: "off", label: "Raw PBR (Off)" },
+  { id: "subtle_studio", label: "Subtle Studio" },
+  { id: "soft_painterly", label: "Soft Painterly" },
+  { id: "storybook_gouache", label: "Storybook Gouache" },
 ];
 
 const TIME_PRESETS: readonly {
@@ -195,6 +208,129 @@ export function GraphicsSettingsPanel({
       {renderToggleGroup("Scene Layers", LAYER_TOGGLES)}
       {renderToggleGroup("Lighting, Shadows & PBR", LIGHTING_TOGGLES)}
       {renderToggleGroup("Shaders & Motion", SHADER_TOGGLES)}
+
+      {/* Configurable Painterly Style Unifier */}
+      <div className="vn-modal-section">
+        <h3>Character Style Unifier (Painterly Shader)</h3>
+        <div className="vn-preset-row">
+          {PAINTERLY_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="vn-preset-btn"
+              onClick={() =>
+                onChangeMaterial(
+                  applyPainterlyPresetToMaterial(materialConfig, preset.id),
+                )
+              }
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <div className="vn-slider-list">
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Painterly Strength</strong>
+              <span>{`${Math.round(materialConfig.painterlyStrength * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={materialConfig.painterlyStrength}
+              onChange={(e) =>
+                onChangeMaterial({
+                  ...materialConfig,
+                  enablePainterlyUnifier: Number(e.target.value) > 0,
+                  painterlyStrength: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Brush Radius</strong>
+              <span>{`${materialConfig.painterlyBrushRadius} px`}</span>
+            </span>
+            <input
+              type="range"
+              min={1}
+              max={4}
+              step={1}
+              value={materialConfig.painterlyBrushRadius}
+              onChange={(e) =>
+                onChangeMaterial({
+                  ...materialConfig,
+                  painterlyBrushRadius: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Edge Preservation (Eyes & Line)</strong>
+              <span>{`${Math.round(materialConfig.painterlyEdgePreservation * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.painterlyEdgePreservation}
+              onChange={(e) =>
+                onChangeMaterial({
+                  ...materialConfig,
+                  painterlyEdgePreservation: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Canvas Grain</strong>
+              <span>{`${Math.round(materialConfig.painterlyCanvasGrain * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={0.2}
+              step={0.005}
+              value={materialConfig.painterlyCanvasGrain}
+              onChange={(e) =>
+                onChangeMaterial({
+                  ...materialConfig,
+                  painterlyCanvasGrain: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Color Harmony</strong>
+              <span>{`${Math.round(materialConfig.painterlyColorHarmony * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.painterlyColorHarmony}
+              onChange={(e) =>
+                onChangeMaterial({
+                  ...materialConfig,
+                  painterlyColorHarmony: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+        </div>
+      </div>
 
       {/* Optical & Atmospheric Tuning Sliders */}
       <div className="vn-modal-section">

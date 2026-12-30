@@ -3,6 +3,12 @@ import type {
   EmissiveProfile,
 } from "../../world/sceneAnchors";
 import type { RapierHangingPropDef } from "../physics/springAndRapier";
+import {
+  DEFAULT_PAINTERLY_UNIFIER_CONFIG,
+  resolvePainterlyPreset,
+  type PainterlyUnifierConfig,
+  type PainterlyUnifierPresetId,
+} from "../shaders/painterlyUnifierShader";
 
 /**
  * Configurable 2D PBR-Lite material & multi-layer diorama channels supported across
@@ -48,6 +54,12 @@ export interface SurfaceMaterialConfig {
   readonly enableWindowRainGlass: boolean;
   readonly windowCondensationStrength: number;
   readonly enableParallax: boolean;
+  readonly enablePainterlyUnifier: boolean;
+  readonly painterlyStrength: number;
+  readonly painterlyBrushRadius: number;
+  readonly painterlyEdgePreservation: number;
+  readonly painterlyCanvasGrain: number;
+  readonly painterlyColorHarmony: number;
 }
 
 export const DEFAULT_SURFACE_MATERIAL_CONFIG: SurfaceMaterialConfig = {
@@ -90,7 +102,42 @@ export const DEFAULT_SURFACE_MATERIAL_CONFIG: SurfaceMaterialConfig = {
   enableWindowRainGlass: true,
   windowCondensationStrength: 0.75,
   enableParallax: true,
+  enablePainterlyUnifier: DEFAULT_PAINTERLY_UNIFIER_CONFIG.enabled,
+  painterlyStrength: DEFAULT_PAINTERLY_UNIFIER_CONFIG.strength,
+  painterlyBrushRadius: DEFAULT_PAINTERLY_UNIFIER_CONFIG.brushRadius,
+  painterlyEdgePreservation: DEFAULT_PAINTERLY_UNIFIER_CONFIG.edgePreservation,
+  painterlyCanvasGrain: DEFAULT_PAINTERLY_UNIFIER_CONFIG.canvasGrain,
+  painterlyColorHarmony: DEFAULT_PAINTERLY_UNIFIER_CONFIG.colorHarmony,
 };
+
+export function extractPainterlyConfigFromMaterial(
+  config: SurfaceMaterialConfig,
+): PainterlyUnifierConfig {
+  return {
+    enabled: config.enablePainterlyUnifier,
+    strength: config.painterlyStrength,
+    brushRadius: config.painterlyBrushRadius,
+    edgePreservation: config.painterlyEdgePreservation,
+    canvasGrain: config.painterlyCanvasGrain,
+    colorHarmony: config.painterlyColorHarmony,
+  };
+}
+
+export function applyPainterlyPresetToMaterial(
+  config: SurfaceMaterialConfig,
+  presetId: PainterlyUnifierPresetId,
+): SurfaceMaterialConfig {
+  const preset = resolvePainterlyPreset(presetId);
+  return {
+    ...config,
+    enablePainterlyUnifier: preset.enabled,
+    painterlyStrength: preset.strength,
+    painterlyBrushRadius: preset.brushRadius,
+    painterlyEdgePreservation: preset.edgePreservation,
+    painterlyCanvasGrain: preset.canvasGrain,
+    painterlyColorHarmony: preset.colorHarmony,
+  };
+}
 
 export type StageTimePreviewPreset =
   | "live"
