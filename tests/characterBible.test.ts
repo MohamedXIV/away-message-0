@@ -92,6 +92,40 @@ export const tests = [
     },
   },
   {
+    name: "finalized 11-character roster canon reflects updated heritages, styling, and grounded idle poses",
+    run: () => {
+      assert.equal(CHARACTER_BIBLE_BY_ID.npc_tariq.heritage, "Lebanese-Caucasian");
+      assert.match(
+        CHARACTER_BIBLE_BY_ID.npc_amara.heritage,
+        /Ethiopian-Eritrean/,
+      );
+      assert.match(
+        CHARACTER_BIBLE_BY_ID.npc_amara.signatureStyle2005,
+        /terracotta-crimson/,
+      );
+      assert.match(
+        CHARACTER_BIBLE_BY_ID.npc_priya.postureAndBodyLanguage,
+        /sea-green/,
+      );
+      assert.equal(
+        CHARACTER_BIBLE_BY_ID.npc_roxy.signatureStyle2005.includes("band-aid"),
+        false,
+      );
+      assert.equal(
+        CHARACTER_BIBLE_BY_ID.npc_roxy.signatureStyle2005.includes("headphones"),
+        false,
+      );
+      assert.equal(
+        CHARACTER_BIBLE_BY_ID.npc_luca.signatureStyle2005.includes("headphones"),
+        false,
+      );
+      assert.equal(
+        CHARACTER_BIBLE_BY_ID.npc_clerk_a.postureAndBodyLanguage.includes("wave"),
+        false,
+      );
+    },
+  },
+  {
     name: "enforceIdentityLock blocks core DNA/silhouette edits while allowing name, wardrobe, sprites, video, and routine edits",
     run: () => {
       const tariq = INITIAL_LIVING_CHARACTERS.find(
@@ -208,6 +242,8 @@ export const tests = [
       assert.match(tariqSingle, /realistic-stylized painterly/);
       assert.match(tariqSingle, /zero ink outlines/);
       assert.match(tariqSingle, /PBR-Ready Lighting/);
+      assert.match(tariqSingle, /18-19 years old/);
+      assert.match(tariqSingle, /no waving/);
 
       const tariqPng = buildGeminiTransparentSheetPrompt(tariq, {
         expression: "smile",
