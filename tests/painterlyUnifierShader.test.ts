@@ -11,8 +11,10 @@ import {
   PAINTERLY_UNIFIER_PRESETS,
   PAINTERLY_UNIFIER_VERTEX_SHADER,
   applyPainterlyPassCpu,
+  getActivePainterlyUnifierConfig,
   normalizePainterlyConfig,
   resolvePainterlyPreset,
+  setActivePainterlyUnifierConfig,
 } from "../src/presentation/shaders/painterlyUnifierShader";
 
 export const tests = [
@@ -37,7 +39,7 @@ export const tests = [
     },
   },
   {
-    name: "presets and SurfaceMaterialConfig helpers map cleanly without mutating defaults",
+    name: "presets, SurfaceMaterialConfig helpers, and active runtime state sync cleanly",
     run: () => {
       const extracted = extractPainterlyConfigFromMaterial(
         DEFAULT_SURFACE_MATERIAL_CONFIG,
@@ -56,6 +58,21 @@ export const tests = [
       assert.equal(
         gouache.painterlyBrushRadius,
         PAINTERLY_UNIFIER_PRESETS.storybook_gouache.brushRadius,
+      );
+
+      const updatedActive = setActivePainterlyUnifierConfig(
+        extractPainterlyConfigFromMaterial(gouache),
+      );
+      assert.equal(
+        getActivePainterlyUnifierConfig().strength,
+        updatedActive.strength,
+      );
+
+      // Reset runtime state back to defaults
+      setActivePainterlyUnifierConfig(DEFAULT_PAINTERLY_UNIFIER_CONFIG);
+      assert.deepEqual(
+        getActivePainterlyUnifierConfig(),
+        DEFAULT_PAINTERLY_UNIFIER_CONFIG,
       );
 
       const off = applyPainterlyPresetToMaterial(gouache, "off");

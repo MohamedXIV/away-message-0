@@ -9,6 +9,11 @@ import type {
   ResolvedCharacterVisualState,
 } from "../../characters/contracts";
 import type { PhysicsChainPose } from "../physics/characterPhysicsRig";
+import {
+  applyPainterlyPassToCanvas,
+  getActivePainterlyUnifierConfig,
+  type PainterlyUnifierConfig,
+} from "../shaders/painterlyUnifierShader";
 import type { TimeOfDayPhase } from "../vn/VnSceneArt";
 import { resolveBespokeAssetUrl } from "./bespokeAssetCatalog";
 import {
@@ -18,7 +23,8 @@ import {
 
 /**
  * Presentation-only renderer for Bespoke Per-Character Expression Spritesheets
- * paired with strictly-bounded Spring-Bone + Rapier2D living portrait motion.
+ * paired with strictly-bounded Spring-Bone + Rapier2D living portrait motion
+ * and the configurable Painterly Style Unifier pass.
  */
 
 const BESPOKE_IMAGE_CACHE = new Map<string, HTMLImageElement>();
@@ -287,12 +293,13 @@ export interface RenderBespokePortraitParams {
   readonly pendingImpulseX: number;
   readonly reducedMotion: boolean;
   readonly showDebugRig: boolean;
+  readonly painterlyConfig?: PainterlyUnifierConfig;
 }
 
 /**
- * Renders a character's bespoke hand-painted expression spritesheet portrait
- * with smooth expression crossfade, scene relighting, and strictly-clamped
- * Spring-Bone & Rapier2D physics motion.
+ * Renders a character's bespoke expression spritesheet portrait or live chroma-key video
+ * with smooth expression crossfade, configurable Painterly Style Unifier pass,
+ * scene relighting, and strictly-clamped Spring-Bone & Rapier2D physics motion.
  * Returns true if a bespoke frame was drawn; false if still loading or unavailable.
  */
 export function renderBespokeCharacterPortrait(
@@ -315,6 +322,7 @@ export function renderBespokeCharacterPortrait(
     pendingImpulseX,
     reducedMotion,
     showDebugRig,
+    painterlyConfig,
   } = params;
 
   const sheet = visualState.spriteSheet;
@@ -523,6 +531,10 @@ export function renderBespokeCharacterPortrait(
   targetCtx.restore();
 
   if (buffer) {
+    const activePainterly = painterlyConfig ?? getActivePainterlyUnifierConfig();
+    if (activePainterly.enabled && activePainterly.strength > 0.001) {
+      applyPainterlyPassToCanvas(buffer.canvas, activePainterly, buffer.canvas);
+    }
     applySceneAtmosphereToBuffer(buffer.ctx, width, height, scenePhase);
     ctx.drawImage(buffer.canvas, 0, 0);
   }
