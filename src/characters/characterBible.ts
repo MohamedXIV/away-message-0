@@ -488,7 +488,8 @@ export interface GeminiPromptOptions {
 
 /**
  * Generates a copy-ready Gemini Web prompt for True-Alpha Transparent PNG character art
- * anchored directly to the character's locked Personality-First Character Bible.
+ * anchored directly to the character's locked Personality-First Character Bible,
+ * using Full-Body Realistic-Stylized Painterly rendering with PBR-ready neutral diffused lighting.
  */
 export function buildGeminiTransparentSheetPrompt(
   character: LivingCharacterDefinition,
@@ -504,17 +505,18 @@ export function buildGeminiTransparentSheetPrompt(
 
   const framing =
     sheetMode === "expression_grid"
-      ? `2x3 clean visual novel expression spritesheet (6 consistent waist-up poses: ${(bible?.keyExpressions ?? ["neutral", "smile", "happy", "shy", "thoughtful", "surprised"]).slice(0, 6).join(", ")}) with identical head scale, hair silhouette, and lighting across every cell`
-      : `Single waist-up 2D visual novel character portrait with "${expression}" expression`;
+      ? `2x3 clean visual novel expression spritesheet (6 consistent poses: ${(bible?.keyExpressions ?? ["neutral", "smile", "happy", "shy", "thoughtful", "surprised"]).slice(0, 6).join(", ")}) with identical head scale, hair silhouette, and lighting across every cell`
+      : `Single full-body head-to-toe 2D visual novel character portrait with "${expression}" expression, centered with generous empty margin above head and below shoes for flexible cropping`;
 
   const identityLines = [
-    `Subject: ${character.displayName} — ${bible?.archetype ?? character.roleLabel} (${bible?.heritage ?? "Alderbrook 2005 senior"}, ${character.visualDna.heightCm} cm build).`,
+    `Subject: ${character.displayName} — ${bible?.archetype ?? character.roleLabel} (${bible?.heritage ?? "Alderbrook 2005 senior"}, ${character.visualDna.heightCm} cm build, natural 7.5-head adult human proportions).`,
     `Personality & Vibe: ${bible?.personalityCore ?? character.bio}`,
     `Posture & Body Language: ${bible?.postureAndBodyLanguage ?? `Natural ${character.defaultPose.replace(/_/g, " ")} posture reflecting their personality.`}`,
     `2005 Outfit & Styling: ${outfitText}.`,
     `Locked Visual Traits: ${character.visualDna.observableTraits.join(", ")}.`,
-    `Art Direction: Warm painterly semi-stylized 2005 indie visual novel illustration, beautified expressive features, refined soft-ink linework, gentle warm golden studio lighting, crisp fabric folds.`,
-    `Output Requirements: ${framing}. Render on a TRUE TRANSPARENT PNG ALPHA BACKGROUND (0% opacity outside silhouette — no white backdrop, no checkerboard pattern, no cast shadows, no borders, no text).`,
+    `Art Direction: Lush realistic-stylized painterly digital painting, beautified lifelike features, soft natural skin texture, fine hair strands, rich woven fabric micro-detail, zero ink outlines, zero anime proportions, zero cel-shading.`,
+    `PBR-Ready Lighting: Soft, neutral, even, diffused white studio lighting (no baked warm golden color cast, no directional rim-light, no harsh cast shadows) preserving clean albedo color and crisp surface detail for normal, AO, and height map extraction.`,
+    `Output Requirements: ${framing}. Render on a TRUE TRANSPARENT PNG ALPHA BACKGROUND (0% opacity outside silhouette — no white backdrop, no checkerboard pattern, no floor shadow, no borders, no text).`,
   ];
 
   return identityLines.join("\n");
@@ -541,11 +543,11 @@ export function buildGeminiChromaVideoPrompt(
 
   const lines = [
     `4-second seamless looping 2D visual novel idle character animation of ${character.displayName} (${bible?.heritage ?? "Alderbrook 2005 senior"}, ${bible?.archetype ?? character.roleLabel}).`,
-    `Framing & Camera: Completely locked-off static camera, waist-up portrait centered, zero camera pan, zero zoom, zero cut.`,
+    `Framing & Camera: Completely locked-off static camera, full-body head-to-toe portrait centered with margin, zero camera pan, zero zoom, zero cut.`,
     `Personality & Motion: ${bible?.postureAndBodyLanguage ?? character.defaultPose.replace(/_/g, " ")}. Holding a natural "${expression}" expression with gentle subtle breathing, one relaxed natural blink, and very soft hair/collar sway (first frame seamlessly matches last frame).`,
     `2005 Outfit: ${outfitText}.`,
-    `Art Style: Warm painterly semi-stylized 2005 visual novel art, beautified character design, soft golden studio lighting with consistent shading (no flicker).`,
-    `Chroma-Key Backdrop: Isolated completely on a solid, evenly lit ${keyName} screen with zero shadows, zero gradients, and zero colored rim light spill on the character's edges.`,
+    `Art Style & PBR Lighting: Realistic-stylized painterly digital painting with natural adult proportions, zero ink outlines, zero anime proportions, and soft neutral diffused studio lighting with consistent shading (no flicker, no color cast).`,
+    `Chroma-Key Backdrop: Isolated completely on a solid, evenly lit ${keyName} screen with zero floor shadows, zero gradients, and zero colored rim light spill on the character's edges.`,
   ];
 
   return lines.join("\n");
