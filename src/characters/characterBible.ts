@@ -194,7 +194,7 @@ export const PROTAGONIST_BASE_PRESETS: Readonly<
       postureAndBodyLanguage:
         "Natural gentle shoulder lean, expressive warm eyes, fingers occasionally brushing her star pendant or side hair clips.",
       signatureStyle2005:
-        "Olive-sage lace-trim ribbed camisole layered under an open oatmeal knit zip hoodie, brass flower-and-star clips, thin silver star necklace.",
+        "Olive-sage lace-trim ribbed camisole layered under an open oatmeal knit zip hoodie, dark corduroy skirt over charcoal tights, lace-up brown boots, brass flower-and-star clips, thin silver star necklace.",
       keyExpressions: ["neutral", "smile", "happy", "shy", "thoughtful", "surprised"],
       speechCadence: "Sincere, observant, softly witty in person and affectionate on late-night IM.",
       imHandle: "room206_senior",
@@ -216,9 +216,9 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Deeply observant, tender, slightly shy when singled out, romantic about small autumn details like rain smears on warm café glass.",
     postureAndBodyLanguage:
-      "Soft head tilt, sketchbook or mug held close to her chest, gentle relaxed shoulders that invite quiet conversation.",
+      "Soft head tilt, worn brown leather sketchbook held close to her chest, gentle relaxed shoulders that invite quiet conversation.",
     signatureStyle2005:
-      "Oversized cinnamon-rust cable-knit cardigan layered over a cream ribbed turtleneck, woven plaid autumn scarf, brass leaf hairpin in wavy chestnut hair.",
+      "Oversized cinnamon-rust cable-knit cardigan layered over a cream ribbed turtleneck, woven plaid autumn scarf, dark brown corduroy skirt, charcoal tights, cognac lace-up boots, brass leaf hairpin in wavy chestnut hair.",
     keyExpressions: ["neutral", "smile", "happy", "shy", "thoughtful", "surprised", "tired"],
     speechCadence: "Soft, sensory, unhurried sentences full of color and weather imagery.",
     imHandle: "sketchbook_nora",
@@ -237,7 +237,7 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     postureAndBodyLanguage:
       "Composed upright posture, arms lightly folded or adjusting thin wire-rim glasses while appraising your study notes.",
     signatureStyle2005:
-      "Tailored navy Alderbrook High blazer over crisp white shirt and tie by day; sleek dark zip hoodie with over-ear headphones at the 4:15 bus stop.",
+      "Tailored navy Alderbrook High blazer over crisp white shirt, striped tie, pleated dark skirt, opaque tights, and polished leather loafers by day; sleek dark zip hoodie at the 4:15 bus stop.",
     keyExpressions: ["focused", "neutral", "smile", "shy", "annoyed", "surprised", "smug"],
     speechCadence: "Crisp, precise, lightly teasing when she secretly wants you to succeed.",
     imHandle: "mara_outline",
@@ -254,9 +254,9 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Grounded, dry-humored, dependable 19-year-old community college sound-engineering student running Cedar Corner Market shifts with zero pretension.",
     postureAndBodyLanguage:
-      "Open relaxed shoulders, easy half-wave greeting, warm dimpled grin that puts tired neighbors instantly at ease.",
+      "Open relaxed shoulders, grounded natural idle stance with thumb lightly hooked at pocket, warm dimpled half-smile that puts tired neighbors instantly at ease.",
     signatureStyle2005:
-      "Olive-slate market utility vest over fitted charcoal henley and soft knit beanie on shift; vintage washed denim jacket off-duty.",
+      "Olive-slate canvas market utility vest over fitted charcoal waffle-knit henley, soft charcoal knit beanie, relaxed dark jeans, and worn dark work sneakers on shift; vintage washed denim jacket off-duty.",
     keyExpressions: ["smile", "happy", "neutral", "focused", "surprised", "tired"],
     speechCadence: "Unrushed, warm, playfully dry with practical small-town wisdom.",
     imHandle: "sam_counter",
@@ -273,9 +273,9 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Measured, steady, protective senior track runner who speaks only when it counts and remembers every song you mention liking.",
     postureAndBodyLanguage:
-      "Tall relaxed lean with one hand tucked at hip or pocket, studio headphones resting around his neck, calm steady gaze.",
+      "Tall relaxed lean with one hand tucked casually inside his varsity jacket pocket, calm steady hazel-green gaze.",
     signatureStyle2005:
-      "Classic burgundy-and-cream 2005 varsity jacket over dark charcoal henley, tousled espresso hair, silver headphones.",
+      "Classic burgundy-and-cream 2005 wool-and-leather varsity jacket with track patch over clean off-white crewneck tee, neatly swept wavy dark-brown Italian hair, black digital sports watch, dark charcoal jeans, vintage 2005 running sneakers.",
     keyExpressions: ["thoughtful", "neutral", "smile", "happy", "focused", "annoyed", "surprised"],
     speechCadence: "Sparse, sincere, rhythmic — short lines carrying unexpected warmth.",
     imHandle: "luca_bside",
@@ -292,17 +292,17 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "High-energy, impulsive, razor-witty student radio DJ who turns awkward silences into adventures to outrun her fear of everyone drifting apart after graduation.",
     postureAndBodyLanguage:
-      "Dynamic forward lean, lively wave greeting, expressive hands and buoyant ponytail bounce.",
+      "Relaxed confident hip-shifted idle stance with one hand resting lightly on her hip, buoyant high ponytail, playful cheeky half-smile.",
     signatureStyle2005:
-      "2005 striped ringer tee under cropped vintage denim jacket, burgundy high ponytail tied with velvet ribbon, headphones, signature playful cheek band-aid.",
+      "2005 horizontal-striped ringer tee under cropped vintage faded denim jacket decorated with cassette and radio enamel pins, chestnut-burgundy high ponytail tied with dark velvet scrunchie, silver star necklace, woven 2005 wrist bracelets, dark olive cargo pants, worn black-and-white canvas high-tops.",
     keyExpressions: ["smug", "happy", "smile", "surprised", "shy", "tired", "neutral"],
     speechCadence: "Fast, witty, musical slang and playful ellipses on Away Messenger.",
     imHandle: "dj_roxy05",
     recommendedChromaKeyHex: "#00FF00",
-    chromaKeyReason: "Denim blue, burgundy ribbon, and striped cotton separate crisply from chroma green.",
+    chromaKeyReason: "Denim blue, burgundy hair, and striped cotton separate crisply from chroma green.",
   },
   npc_tariq: {
-    heritage: "Arab / North African (Egyptian-Lebanese)",
+    heritage: "Lebanese-Caucasian",
     archetype: "The Nocturnal Orion BBS Architect",
     townPillar: "online",
     romanceable: true,
@@ -311,9 +311,9 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Brilliant, sardonic, quietly idealistic night-owl coder who runs Alderbrook's student forum and Orion BBS tools; shields a fiercely loyal heart behind dry humor.",
     postureAndBodyLanguage:
-      "Relaxed angled shoulder turn, poised hands-in-pockets calm, observant amber gaze with a subtle knowing half-smile.",
+      "Relaxed angled shoulder turn, poised hands-in-pockets calm, observant dark amber gaze with a subtle knowing half-smile.",
     signatureStyle2005:
-      "Open charcoal-slate collared overshirt layered over a muted olive-grey tee, minimalist silver chain/watch, slightly tousled wavy jet-black hair.",
+      "Open charcoal-slate collared overshirt layered over a muted olive-grey tee, minimalist silver wristwatch, slightly tousled wavy jet-black hair, dark slim-straight 2005 jeans, understated dark sneakers.",
     keyExpressions: ["neutral", "smug", "thoughtful", "focused", "smile", "shy", "tired"],
     speechCadence: "Clever, deadpan, lowercase late-night IM precision with sudden disarming sincerity.",
     imHandle: "sysop_tariq",
@@ -321,7 +321,7 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     chromaKeyReason: "Neon Magenta avoids any color clash with Tariq's olive-grey undershirt and slate overshirt.",
   },
   npc_amara: {
-    heritage: "Black / West African-American",
+    heritage: "East African (Ethiopian-Eritrean American)",
     archetype: "The Golden-Hour Film Photographer",
     townPillar: "neighborhood",
     romanceable: true,
@@ -330,14 +330,14 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Confident, artistically fearless, deeply empathetic senior shooting 35mm fog-and-neon rolls around Alderbrook while staying at Cedarway Motel during her family's renovation.",
     postureAndBodyLanguage:
-      "Poised graceful stance with one hand resting lightly on hip, warm direct eye contact, effortless editorial confidence.",
+      "Serene effortless standing idle with one hand lightly resting near her camera strap at her hip, warm soulful eye contact, quiet editorial grace.",
     signatureStyle2005:
-      "Warm mustard-ochre ribbed turtleneck under tailored dark espresso corduroy jacket, gold-cuffed box braids, small gold hoops, vintage 35mm film camera strap.",
+      "Cropped deep terracotta-crimson 2005 suede autumn jacket over a soft cream-ivory ribbed knit top, dark indigo bootcut jeans with braided brown leather belt, warm tan suede ankle boots, center-parted dark wavy-curly hair in a high loose bun with framing tendrils, gold hoop earrings, vintage silver-and-black 35mm film camera on leather strap.",
     keyExpressions: ["smile", "happy", "neutral", "thoughtful", "smug", "surprised"],
     speechCadence: "Confident, warm, vivid — speaks like she's framing a photograph of the exact moment.",
     imHandle: "amara_35mm",
     recommendedChromaKeyHex: "#00FF00",
-    chromaKeyReason: "Mustard-ochre, deep espresso corduroy, and warm gold accents separate cleanly from chroma green.",
+    chromaKeyReason: "Terracotta-crimson suede, cream knit, indigo denim, and warm golden-bronze tones separate cleanly from chroma green.",
   },
   npc_kenji: {
     heritage: "Japanese-American",
@@ -351,7 +351,7 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     postureAndBodyLanguage:
       "Calm attentive slight lean forward, hands gently folded at the apron waist, serene welcoming smile.",
     signatureStyle2005:
-      "Crisp off-white rolled-sleeve Oxford shirt under a sage-forest café apron pinned with a tiny brass crescent moon; soft cream cable-knit sweater off-duty.",
+      "Crisp off-white rolled-sleeve Oxford shirt under a sage-forest café apron pinned with a tiny brass crescent moon, dark tailored chinos, dark brown leather lace-up shoes; soft cream cable-knit sweater off-duty.",
     keyExpressions: ["smile", "shy", "neutral", "thoughtful", "happy", "surprised"],
     speechCadence: "Gentle, lyrical, thoughtful pauses with quiet dry warmth.",
     imHandle: "kenji_steam",
@@ -368,9 +368,9 @@ export const CHARACTER_BIBLE_BY_ID: Readonly<Record<string, CharacterBibleProfil
     personalityCore:
       "Ambitious, charismatic, razor-articulate debate captain and drama lead carrying steep family expectations with theatrical wit and a secretly tender heart.",
     postureAndBodyLanguage:
-      "Lifted chin, gracefully folded arms, expressive dark kohl-lined eyes that command attention yet soften completely in private.",
+      "Lifted chin, gracefully folded arms, mesmerizing luminous sea-green almond eyes that command attention yet soften completely in private.",
     signatureStyle2005:
-      "Rich burgundy cable-knit sweater vest over crisp white collared blouse, soft plum 2005 scarf, delicate silver studs, thick glossy jet-black waves with cinnamon highlights.",
+      "Rich burgundy cable-knit sweater vest over crisp white collared blouse, soft plum 2005 scarf, delicate silver studs, thick glossy jet-black waves with warm chestnut highlights, tailored dark charcoal pleated skirt, dark opaque tights, polished dark brown leather loafers.",
     keyExpressions: ["smug", "smile", "focused", "thoughtful", "shy", "annoyed", "surprised"],
     speechCadence: "Eloquent, poised, playfully theatrical when sparring; disarmingly soft when honest.",
     imHandle: "priya_stage",
@@ -509,9 +509,9 @@ export function buildGeminiTransparentSheetPrompt(
       : `Single full-body head-to-toe 2D visual novel character portrait with "${expression}" expression, centered with generous empty margin above head and below shoes for flexible cropping`;
 
   const identityLines = [
-    `Subject: ${character.displayName} — ${bible?.archetype ?? character.roleLabel} (${bible?.heritage ?? "Alderbrook 2005 senior"}, ${character.visualDna.heightCm} cm build, natural 7.5-head adult human proportions).`,
+    `Subject: ${character.displayName} — ${bible?.archetype ?? character.roleLabel} (${bible?.heritage ?? "Alderbrook 2005 senior"}, 18-19 years old senior age, ${character.visualDna.heightCm} cm build, natural 7.5-head adult human proportions).`,
     `Personality & Vibe: ${bible?.personalityCore ?? character.bio}`,
-    `Posture & Body Language: ${bible?.postureAndBodyLanguage ?? `Natural ${character.defaultPose.replace(/_/g, " ")} posture reflecting their personality.`}`,
+    `Posture & Body Language: ${bible?.postureAndBodyLanguage ?? `Natural ${character.defaultPose.replace(/_/g, " ")} posture reflecting their personality.`} Grounded natural idle stance (no waving or exaggerated gestures).`,
     `2005 Outfit & Styling: ${outfitText}.`,
     `Locked Visual Traits: ${character.visualDna.observableTraits.join(", ")}.`,
     `Art Direction: Lush realistic-stylized painterly digital painting, beautified lifelike features, soft natural skin texture, fine hair strands, rich woven fabric micro-detail, zero ink outlines, zero anime proportions, zero cel-shading.`,
@@ -542,9 +542,9 @@ export function buildGeminiChromaVideoPrompt(
       : bible?.signatureStyle2005 ?? character.visualDna.observableTraits.join(", ");
 
   const lines = [
-    `4-second seamless looping 2D visual novel idle character animation of ${character.displayName} (${bible?.heritage ?? "Alderbrook 2005 senior"}, ${bible?.archetype ?? character.roleLabel}).`,
+    `4-second seamless looping 2D visual novel idle character animation of ${character.displayName} (${bible?.heritage ?? "Alderbrook 2005 senior"}, 18-19 years old, ${bible?.archetype ?? character.roleLabel}).`,
     `Framing & Camera: Completely locked-off static camera, full-body head-to-toe portrait centered with margin, zero camera pan, zero zoom, zero cut.`,
-    `Personality & Motion: ${bible?.postureAndBodyLanguage ?? character.defaultPose.replace(/_/g, " ")}. Holding a natural "${expression}" expression with gentle subtle breathing, one relaxed natural blink, and very soft hair/collar sway (first frame seamlessly matches last frame).`,
+    `Personality & Motion: ${bible?.postureAndBodyLanguage ?? character.defaultPose.replace(/_/g, " ")}. Grounded natural idle stance (no waving or exaggerated gestures), holding a natural "${expression}" expression with gentle subtle breathing, one relaxed natural blink, and very soft hair/collar sway (first frame seamlessly matches last frame).`,
     `2005 Outfit: ${outfitText}.`,
     `Art Style & PBR Lighting: Realistic-stylized painterly digital painting with natural adult proportions, zero ink outlines, zero anime proportions, and soft neutral diffused studio lighting with consistent shading (no flicker, no color cast).`,
     `Chroma-Key Backdrop: Isolated completely on a solid, evenly lit ${keyName} screen with zero floor shadows, zero gradients, and zero colored rim light spill on the character's edges.`,
