@@ -188,7 +188,7 @@ export const tests = [
     },
   },
   {
-    name: "Gemini Web PNG alpha and 4s Chroma-Key prompts embed personality, outfit, and non-colliding chroma key colors",
+    name: "Gemini Web PNG alpha and 4s Chroma-Key prompts embed personality, full-body PBR lighting, and non-colliding chroma key colors",
     run: () => {
       const tariq = INITIAL_LIVING_CHARACTERS.find(
         (c) => c.characterId === "npc_tariq",
@@ -199,6 +199,15 @@ export const tests = [
       if (!tariq || !amara) {
         throw new Error("Expected Tariq and Amara");
       }
+
+      const tariqSingle = buildGeminiTransparentSheetPrompt(tariq, {
+        expression: "neutral",
+        sheetMode: "single_portrait",
+      });
+      assert.match(tariqSingle, /full-body head-to-toe/);
+      assert.match(tariqSingle, /realistic-stylized painterly/);
+      assert.match(tariqSingle, /zero ink outlines/);
+      assert.match(tariqSingle, /PBR-Ready Lighting/);
 
       const tariqPng = buildGeminiTransparentSheetPrompt(tariq, {
         expression: "smile",
@@ -213,6 +222,7 @@ export const tests = [
       });
       assert.match(tariqVideo, /NEON MAGENTA \(#FF00FF\)/);
       assert.match(tariqVideo, /locked-off static camera/);
+      assert.match(tariqVideo, /full-body head-to-toe/);
 
       const amaraVideo = buildGeminiChromaVideoPrompt(amara, {
         expression: "smile",
