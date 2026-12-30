@@ -94,6 +94,18 @@ export const tests = [
   {
     name: "finalized 11-character roster canon reflects updated heritages, styling, and grounded idle poses",
     run: () => {
+      assert.match(
+        PROTAGONIST_BASE_PRESETS.protagonist_fem.bible.signatureStyle2005,
+        /honey-blonde/,
+      );
+      assert.match(
+        PROTAGONIST_BASE_PRESETS.protagonist_fem.bible.signatureStyle2005,
+        /olive-grey cotton zip-up hoodie/,
+      );
+      assert.equal(
+        PROTAGONIST_BASE_PRESETS.protagonist_fem.bible.recommendedChromaKeyHex,
+        "#FF00FF",
+      );
       assert.equal(CHARACTER_BIBLE_BY_ID.npc_tariq.heritage, "Lebanese-Caucasian");
       assert.match(
         CHARACTER_BIBLE_BY_ID.npc_amara.heritage,

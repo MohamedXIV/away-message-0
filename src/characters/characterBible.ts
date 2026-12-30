@@ -122,7 +122,7 @@ export const PROTAGONIST_BASE_PRESETS: Readonly<
   protagonist_fem: {
     presetId: "protagonist_fem",
     label: "Female Senior",
-    subtitle: "Room 206 · Warm 2005 Knit Hoodie & Star Pendant",
+    subtitle: "Room 206 · 2005 Olive-Grey Hoodie & Bootcut Jeans",
     defaultPose: "relaxed",
     defaultExpression: "smile",
     visualDna: {
@@ -130,14 +130,14 @@ export const PROTAGONIST_BASE_PRESETS: Readonly<
       heightCm: 166,
       widthScale: 0.98,
       skinToneHex: "#efc8ad",
-      eyeColorHex: "#6d5137",
-      hairColorHex: "#5c3b29",
-      hairHighlightHex: "#8d5e43",
+      eyeColorHex: "#5b7783",
+      hairColorHex: "#c29b59",
+      hairHighlightHex: "#e2c483",
       blushTintHex: "#e38c84",
       observableTraits: [
-        "layered shoulder-length chestnut hair with brass side clips",
-        "ribbed olive-sage lace-trim camisole under cozy oatmeal knit zip hoodie",
-        "delicate silver star pendant necklace",
+        "layered choppy 2005 honey-blonde shag with antique-silver butterfly clips",
+        "faded olive-grey cotton zip hoodie over dark moss-green tank top",
+        "delicate silver star pendant necklace and vintage bootcut jeans with studded leather belt",
       ],
       renderMode: "bespoke_spritesheet",
       spriteSheet: PROTAGONIST_FEM_SPRITESHEET,
@@ -156,7 +156,7 @@ export const PROTAGONIST_BASE_PRESETS: Readonly<
     outfitPresets: [
       {
         presetId: "preset_casual",
-        label: "Room 206 Knit Hoodie",
+        label: "Room 206 Indie Hoodie",
         wardrobe: {
           hair_back: "hair_back_wavy_long",
           hair_front: "hair_front_soft_part",
@@ -192,14 +192,14 @@ export const PROTAGONIST_BASE_PRESETS: Readonly<
       personalityCore:
         "Warm-hearted, resourceful, quietly determined high-school senior making Cedarway Motel Room 206 feel like home while balancing midterms, shifts, and midnight Away Messenger talks.",
       postureAndBodyLanguage:
-        "Natural gentle shoulder lean, expressive warm eyes, fingers occasionally brushing her star pendant or side hair clips.",
+        "Natural gentle shoulder lean, expressive soft blue-hazel eyes, relaxed idle stance with one thumb casually resting near her jeans pocket.",
       signatureStyle2005:
-        "Olive-sage lace-trim ribbed camisole layered under an open oatmeal knit zip hoodie, dark corduroy skirt over charcoal tights, lace-up brown boots, brass flower-and-star clips, thin silver star necklace.",
+        "Open faded olive-grey cotton zip-up hoodie layered over a fitted dark moss-green tank top and sage-grey undershirt neckline, delicate silver star pendant necklace, beaded wrist bracelet, vintage 2005 medium-wash low-rise bootcut blue jeans with worn studded leather belt, worn off-white and grey skate sneakers, and tiny antique-silver butterfly hair clips in layered honey-blonde hair.",
       keyExpressions: ["neutral", "smile", "happy", "shy", "thoughtful", "surprised"],
       speechCadence: "Sincere, observant, softly witty in person and affectionate on late-night IM.",
       imHandle: "room206_senior",
       recommendedChromaKeyHex: "#FF00FF",
-      chromaKeyReason: "Neon Magenta keeps olive-sage fabric crisp with zero green spill.",
+      chromaKeyReason: "Neon Magenta keeps olive-grey hoodie and moss-green tank crisp with zero green spill.",
     },
   },
 };
