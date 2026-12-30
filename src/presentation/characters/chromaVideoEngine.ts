@@ -8,13 +8,37 @@ import type {
   AnimatedExpressionMediaSlot,
   ChromaKeySettings,
 } from "../../characters/contracts";
+import {
+  PAINTERLY_UNIFIER_PRESETS,
+  applyPainterlyPassToCanvas,
+  getActivePainterlyUnifierConfig,
+  normalizePainterlyConfig,
+  type PainterlyUnifierConfig,
+  type PainterlyUnifierPresetId,
+} from "../shaders/painterlyUnifierShader";
 
 /**
  * Presentation-only browser engine for:
  * 1) Real-time looping Chroma-Key Video portraits (<video> -> YCbCr key + despill -> <canvas>)
  * 2) Baked Transparent RGBA Spritesheet playback
- * 3) Studio Video-to-Transparent-Spritesheet PNG Baker
+ * 3) Studio Video-to-Transparent-Spritesheet PNG Baker (with optional bake-time Painterly Unifier)
  */
+
+export type BakePainterlyPresetOption =
+  | "live_graphics_lab"
+  | PainterlyUnifierPresetId;
+
+export function resolveBakePainterlyConfig(
+  enabled: boolean,
+  preset: BakePainterlyPresetOption,
+): PainterlyUnifierConfig | null {
+  if (!enabled) return null;
+  const candidate =
+    preset === "live_graphics_lab"
+      ? normalizePainterlyConfig(getActivePainterlyUnifierConfig())
+      : normalizePainterlyConfig(PAINTERLY_UNIFIER_PRESETS[preset]);
+  return candidate.enabled && candidate.strength > 0.005 ? candidate : null;
+}
 
 interface PooledVideoEntry {
   readonly video: HTMLVideoElement;
@@ -207,6 +231,8 @@ export interface BakeVideoSpritesheetOptions {
   readonly maxDurationSec: number;
   readonly targetFrameHeight: number;
   readonly chromaKey: ChromaKeySettings;
+  /** Optional Painterly Style Unifier config baked into each keyed frame for zero runtime shader cost. */
+  readonly painterlyUnifier?: PainterlyUnifierConfig | null;
   readonly onProgress?: (ratio: number, frameIndex: number, totalFrames: number) => void;
 }
 
@@ -221,6 +247,7 @@ export interface BakedSpritesheetResult {
   readonly sheetWidth: number;
   readonly sheetHeight: number;
   readonly durationSec: number;
+  readonly painterlyApplied: boolean;
 }
 
 function seekVideoTo(video: HTMLVideoElement, timeSec: number): Promise<void> {
@@ -281,7 +308,8 @@ function loadVideoMetadata(videoUrl: string): Promise<HTMLVideoElement> {
 
 /**
  * Converts a chroma-key video (3-4s clip) into a packed RGBA transparent PNG spritesheet
- * right in the browser with YCbCr chroma-keying, spill suppression, and edge choke.
+ * right in the browser with YCbCr chroma-keying, spill suppression, edge choke, and optional
+ * bake-time Painterly Style Unifier post-pass.
  */
 export async function bakeVideoToTransparentSpritesheet(
   options: BakeVideoSpritesheetOptions,
@@ -314,6 +342,12 @@ export async function bakeVideoToTransparentSpritesheet(
   }
 
   const chroma = clampChromaKeySettings(options.chromaKey);
+  const painterly = options.painterlyUnifier
+    ? normalizePainterlyConfig(options.painterlyUnifier)
+    : null;
+  const applyPainterly = Boolean(
+    painterly && painterly.enabled && painterly.strength > 0.005,
+  );
 
   for (let i = 0; i < layout.frameCount; i += 1) {
     const t = Math.min(durationSec - 0.01, (i / layout.frameCount) * durationSec);
@@ -330,6 +364,10 @@ export async function bakeVideoToTransparentSpritesheet(
         chroma,
       );
       frameCtx.putImageData(imgData, 0, 0);
+    }
+
+    if (applyPainterly && painterly) {
+      applyPainterlyPassToCanvas(frameCanvas, painterly, frameCanvas);
     }
 
     const col = i % layout.cols;
@@ -358,5 +396,6 @@ export async function bakeVideoToTransparentSpritesheet(
     sheetWidth: layout.sheetWidth,
     sheetHeight: layout.sheetHeight,
     durationSec,
+    painterlyApplied: applyPainterly,
   };
 }
