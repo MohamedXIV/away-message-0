@@ -5,6 +5,7 @@ import {
   Code2,
   Copy,
   Globe,
+  Lock,
   Plus,
   Shirt,
   Sparkles,
@@ -15,6 +16,10 @@ import {
 import { useMemo, useState } from "react";
 
 import { resolveCharacterVisualState } from "../characters/bodyTypesAndWardrobe";
+import {
+  enforceIdentityLock,
+  resolveCharacterBible,
+} from "../characters/characterBible";
 import {
   CHARACTER_EXPRESSIONS,
   CHARACTER_POSES,
@@ -156,7 +161,7 @@ export function GameStudioOverlay({
       ...prev,
       updatedAtIso: new Date().toISOString(),
       characters: prev.characters.map((c) =>
-        c.characterId === next.characterId ? next : c,
+        c.characterId === next.characterId ? enforceIdentityLock(c, next) : c,
       ),
     }));
   };
@@ -385,12 +390,26 @@ export function GameStudioOverlay({
                           setPreviewExpression(c.defaultExpression);
                         }}
                       >
-                        <strong>{c.displayName}</strong>
+                        <strong className="studio-cast-name">
+                          <span>{c.displayName}</span>
+                          {c.identityLocked && (
+                            <Lock
+                              size={11}
+                              className="studio-cast-lock"
+                              aria-label="Identity locked"
+                            />
+                          )}
+                        </strong>
                         <span>
-                          {`${c.role} · ${c.visualDna.heightCm} cm`}
+                          {(() => {
+                            const b = resolveCharacterBible(c);
+                            return b
+                              ? `${c.role === "protagonist" ? "player" : b.townPillar} · ${c.visualDna.heightCm} cm`
+                              : `${c.role} · ${c.visualDna.heightCm} cm`;
+                          })()}
                         </span>
                       </button>
-                      {c.characterId !== PROTAGONIST_CHARACTER_ID && (
+                      {c.characterId !== PROTAGONIST_CHARACTER_ID && !c.identityLocked && (
                         <button
                           type="button"
                           className="studio-icon-btn studio-icon-btn--muted"

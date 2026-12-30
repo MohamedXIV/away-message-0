@@ -1,5 +1,6 @@
 import {
   Check,
+  Lock,
   Palette,
   Shirt,
   Sliders,
@@ -10,11 +11,15 @@ import {
 import { useMemo, useState } from "react";
 
 import {
-  getDefaultModularWardrobe,
   listCompatiblePartsForSlot,
   mapLegacyAppearanceToModular,
   resolveCharacterVisualState,
 } from "../bodyTypesAndWardrobe";
+import {
+  PROTAGONIST_BASE_PRESETS,
+  applyProtagonistPreset,
+  resolveCharacterBible,
+} from "../characterBible";
 import { validateCharacterDraft } from "../characterCreation";
 import {
   CHARACTER_EXPRESSIONS,
@@ -26,6 +31,7 @@ import {
   type CharacterVisualDna,
   type CoreAttributeId,
   type ModularWardrobeLoadout,
+  type ProtagonistBasePresetId,
   type WardrobeSlot,
 } from "../contracts";
 import { evaluateCondition } from "../extensibility";
@@ -49,41 +55,10 @@ export interface CharacterCreatorPanelProps {
   readonly onClose: () => void;
 }
 
-const SKIN_SWATCHES = [
-  "#f4d7c4",
-  "#e8c2a8",
-  "#d9a98b",
-  "#bc8362",
-  "#8e5a3e",
-  "#5f3926",
-] as const;
-
-const HAIR_SWATCHES = [
-  "#261e1c",
-  "#4c3224",
-  "#7b462a",
-  "#b87e42",
-  "#d5b16c",
-  "#313b4d",
-  "#6b3343",
-  "#d9d2c7",
-] as const;
-
-const EYE_SWATCHES = [
-  "#4c5c4a",
-  "#3a4f66",
-  "#5d3e28",
-  "#7c5a2c",
-  "#4e445e",
-  "#2e3238",
-] as const;
-
 const CREATOR_SLOTS: readonly {
   readonly slot: WardrobeSlot;
   readonly label: string;
 }[] = [
-  { slot: "hair_back", label: "Back Hair" },
-  { slot: "hair_front", label: "Front Hair & Bangs" },
   { slot: "top", label: "Top & Layer" },
   { slot: "outerwear", label: "Outerwear & Coat" },
   { slot: "accessory_neck", label: "Neck / Scarf" },
@@ -114,23 +89,33 @@ export function CharacterCreatorPanel({
     [bundle],
   );
 
+  const initialPresetId: ProtagonistBasePresetId =
+    initialDraft.protagonistPresetId ??
+    protagonistSeed.protagonistPresetId ??
+    "protagonist_masc";
+
   const initialVisuals = useMemo(() => {
+    const presetCharacter = applyProtagonistPreset(
+      protagonistSeed,
+      initialPresetId,
+    );
     const baseDna: CharacterVisualDna =
-      initialDraft.visualDna ?? protagonistSeed.visualDna;
+      initialDraft.visualDna ?? presetCharacter.visualDna;
     const baseWardrobe: ModularWardrobeLoadout =
       initialDraft.modularWardrobe ??
       mapLegacyAppearanceToModular(
         initialDraft.appearance,
-        protagonistSeed.activeWardrobe,
+        presetCharacter.activeWardrobe,
       );
     return {
       visualDna: baseDna,
       modularWardrobe: baseWardrobe,
     };
-  }, [initialDraft, protagonistSeed]);
+  }, [initialDraft, protagonistSeed, initialPresetId]);
 
   const [draft, setDraft] = useState<CharacterDraft>(() => ({
     ...initialDraft,
+    protagonistPresetId: initialPresetId,
     visualDna: initialVisuals.visualDna,
     modularWardrobe: initialVisuals.modularWardrobe,
     defaultPose:
@@ -146,18 +131,29 @@ export function CharacterCreatorPanel({
   const [impulseNonce, setImpulseNonce] = useState(0);
   const [showBones, setShowBones] = useState(false);
 
+  const activePresetId: ProtagonistBasePresetId =
+    draft.protagonistPresetId ?? initialPresetId;
+  const activePreset = PROTAGONIST_BASE_PRESETS[activePresetId];
+
+  const activeCharacterModel = useMemo(
+    () => applyProtagonistPreset(protagonistSeed, activePresetId),
+    [protagonistSeed, activePresetId],
+  );
+
   const validation = useMemo(() => validateCharacterDraft(draft), [draft]);
   const rules = INITIAL_CHARACTER_CATALOG.rules;
   const activeVisualDna: CharacterVisualDna =
-    draft.visualDna ?? initialVisuals.visualDna;
+    draft.visualDna ?? activeCharacterModel.visualDna;
   const activeWardrobe: ModularWardrobeLoadout =
-    draft.modularWardrobe ?? initialVisuals.modularWardrobe;
+    draft.modularWardrobe ?? activeCharacterModel.activeWardrobe;
+  const activeBible =
+    resolveCharacterBible(activeCharacterModel) ?? activePreset.bible;
 
   const resolvedVisualState = useMemo(
     () =>
       resolveCharacterVisualState({
         character: {
-          ...protagonistSeed,
+          ...activeCharacterModel,
           displayName: draft.displayName || "Protagonist",
         },
         bodyTypes: bundle.bodyTypes,
@@ -168,7 +164,7 @@ export function CharacterCreatorPanel({
         wardrobeOverride: activeWardrobe,
       }),
     [
-      protagonistSeed,
+      activeCharacterModel,
       draft.displayName,
       activeVisualDna,
       activeWardrobe,
@@ -179,50 +175,24 @@ export function CharacterCreatorPanel({
     ],
   );
 
-  const updateVisualDna = (patch: Partial<CharacterVisualDna>): void => {
-    setDraft((prev) => {
-      const nextDna: CharacterVisualDna = {
-        ...(prev.visualDna ?? activeVisualDna),
-        ...patch,
-      };
-      let nextWardrobe = prev.modularWardrobe ?? activeWardrobe;
-      if (patch.bodyTypeId && patch.bodyTypeId !== activeVisualDna.bodyTypeId) {
-        const fallback = getDefaultModularWardrobe(
-          bundle.wardrobeParts,
-          patch.bodyTypeId,
-        );
-        const mutable: Record<WardrobeSlot, string> = {
-          hair_back: nextWardrobe.hair_back,
-          hair_front: nextWardrobe.hair_front,
-          top: nextWardrobe.top,
-          outerwear: nextWardrobe.outerwear,
-          accessory_head: nextWardrobe.accessory_head,
-          accessory_neck: nextWardrobe.accessory_neck,
-          accessory_face: nextWardrobe.accessory_face,
-          portrait_frame: nextWardrobe.portrait_frame,
-        };
-        for (const entry of CREATOR_SLOTS) {
-          const equippedId = mutable[entry.slot];
-          const compatible = listCompatiblePartsForSlot(
-            bundle.wardrobeParts,
-            entry.slot,
-            patch.bodyTypeId,
-          );
-          if (!compatible.some((part) => part.partId === equippedId)) {
-            mutable[entry.slot] = fallback[entry.slot];
-          }
-        }
-        nextWardrobe = {
-          ...nextWardrobe,
-          ...mutable,
-        };
-      }
-      return {
-        ...prev,
-        visualDna: nextDna,
-        modularWardrobe: nextWardrobe,
-      };
-    });
+  const selectProtagonistPreset = (presetId: ProtagonistBasePresetId): void => {
+    const switched = applyProtagonistPreset(protagonistSeed, presetId);
+    setDraft((prev) => ({
+      ...prev,
+      protagonistPresetId: presetId,
+      visualDna: switched.visualDna,
+      modularWardrobe: switched.activeWardrobe,
+      defaultPose: switched.defaultPose,
+    }));
+    setPreviewPose(switched.defaultPose);
+    setImpulseNonce((n) => n + 1);
+  };
+
+  const applyOutfitPreset = (wardrobe: ModularWardrobeLoadout): void => {
+    setDraft((prev) => ({
+      ...prev,
+      modularWardrobe: { ...wardrobe },
+    }));
     setImpulseNonce((n) => n + 1);
   };
 
@@ -358,6 +328,7 @@ export function CharacterCreatorPanel({
             onClick={() =>
               onApplyDraft({
                 ...draft,
+                protagonistPresetId: activePresetId,
                 defaultPose: previewPose,
               })
             }
@@ -447,7 +418,7 @@ export function CharacterCreatorPanel({
             </div>
 
             <div className="cc-stage-meta">
-              <span>{resolvedVisualState.bodyType.displayName}</span>
+              <span>{activePreset.label}</span>
               <span>{`${activeVisualDna.heightCm} cm`}</span>
               <span>{`${resolvedVisualState.activePhysicsChains.length} physics chains`}</span>
             </div>
@@ -466,7 +437,7 @@ export function CharacterCreatorPanel({
               onClick={() => setActiveTab("identity")}
             >
               <User size={15} />
-              Body &amp; Identity
+              Preset &amp; Name
             </button>
             <button
               type="button"
@@ -478,7 +449,7 @@ export function CharacterCreatorPanel({
               onClick={() => setActiveTab("wardrobe")}
             >
               <Shirt size={15} />
-              Hair &amp; Wardrobe
+              Outfits &amp; Wardrobe
             </button>
             <button
               type="button"
@@ -517,133 +488,71 @@ export function CharacterCreatorPanel({
                 </div>
 
                 <div className="cc-block">
-                  <span className="cc-label">Shared Body Type</span>
-                  <div className="cc-body-grid">
-                    {bundle.bodyTypes.map((bt) => {
-                      const active = bt.bodyTypeId === activeVisualDna.bodyTypeId;
+                  <span className="cc-label">Locked Senior Look (Room 206)</span>
+                  <div className="cc-preset-grid">
+                    {(
+                      Object.values(PROTAGONIST_BASE_PRESETS) as readonly (typeof PROTAGONIST_BASE_PRESETS)[ProtagonistBasePresetId][]
+                    ).map((preset) => {
+                      const active = preset.presetId === activePresetId;
                       return (
                         <button
-                          key={bt.bodyTypeId}
+                          key={preset.presetId}
                           type="button"
+                          aria-pressed={active}
                           className={
                             active
-                              ? "cc-choice-card cc-choice-card--active"
-                              : "cc-choice-card"
+                              ? "cc-preset-card cc-preset-card--active"
+                              : "cc-preset-card"
                           }
                           onClick={() =>
-                            updateVisualDna({
-                              bodyTypeId: bt.bodyTypeId,
-                              heightCm: bt.defaultHeightCm,
-                            })
+                            selectProtagonistPreset(preset.presetId)
                           }
                         >
-                          <strong>{bt.displayName}</strong>
-                          <span>{`${bt.archetype} · ${bt.defaultHeightCm} cm`}</span>
+                          <div className="cc-preset-card-head">
+                            <strong>{preset.label}</strong>
+                            {active && <Check size={14} />}
+                          </div>
+                          <span className="cc-preset-sub">
+                            {preset.subtitle}
+                          </span>
+                          <span className="cc-preset-meta">
+                            {`${preset.visualDna.heightCm} cm · ${preset.bible.imHandle}`}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="cc-block">
-                  <div className="cc-label-row">
-                    <span className="cc-label">Height</span>
-                    <span className="cc-num">{`${activeVisualDna.heightCm} cm`}</span>
+                <div className="cc-lock-banner">
+                  <Lock size={15} />
+                  <div>
+                    <strong>Identity-Locked Bespoke Art</strong>
+                    <p>
+                      Core silhouette, skin tone, and features stay locked to
+                      keep every 2005 portrait and animation loop consistent.
+                      Customize your Name, Outfits, Attributes, and Traits
+                      freely.
+                    </p>
                   </div>
-                  <input
-                    type="range"
-                    min={152}
-                    max={194}
-                    value={activeVisualDna.heightCm}
-                    onChange={(e) =>
-                      updateVisualDna({ heightCm: Number(e.target.value) })
-                    }
-                  />
                 </div>
 
-                <div className="cc-color-sections">
-                  <div className="cc-block">
-                    <span className="cc-label">Skin Tone</span>
-                    <div className="cc-swatches">
-                      {SKIN_SWATCHES.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          className={
-                            activeVisualDna.skinToneHex.toLowerCase() === hex
-                              ? "cc-swatch cc-swatch--active"
-                              : "cc-swatch"
-                          }
-                          style={{ background: hex }}
-                          aria-label={`Skin tone ${hex}`}
-                          onClick={() => updateVisualDna({ skinToneHex: hex })}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={activeVisualDna.skinToneHex}
-                        aria-label="Custom skin tone"
-                        onChange={(e) =>
-                          updateVisualDna({ skinToneHex: e.target.value })
-                        }
-                      />
-                    </div>
+                <div className="cc-bible-summary">
+                  <div className="cc-bible-row">
+                    <span>Archetype</span>
+                    <strong>{activeBible.archetype}</strong>
                   </div>
-
-                  <div className="cc-block">
-                    <span className="cc-label">Hair Color</span>
-                    <div className="cc-swatches">
-                      {HAIR_SWATCHES.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          className={
-                            activeVisualDna.hairColorHex.toLowerCase() === hex
-                              ? "cc-swatch cc-swatch--active"
-                              : "cc-swatch"
-                          }
-                          style={{ background: hex }}
-                          aria-label={`Hair color ${hex}`}
-                          onClick={() => updateVisualDna({ hairColorHex: hex })}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={activeVisualDna.hairColorHex}
-                        aria-label="Custom hair color"
-                        onChange={(e) =>
-                          updateVisualDna({ hairColorHex: e.target.value })
-                        }
-                      />
-                    </div>
+                  <div className="cc-bible-row">
+                    <span>Personality</span>
+                    <p>{activeBible.personalityCore}</p>
                   </div>
-
-                  <div className="cc-block">
-                    <span className="cc-label">Eye Color</span>
-                    <div className="cc-swatches">
-                      {EYE_SWATCHES.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          className={
-                            activeVisualDna.eyeColorHex.toLowerCase() === hex
-                              ? "cc-swatch cc-swatch--active"
-                              : "cc-swatch"
-                          }
-                          style={{ background: hex }}
-                          aria-label={`Eye color ${hex}`}
-                          onClick={() => updateVisualDna({ eyeColorHex: hex })}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={activeVisualDna.eyeColorHex}
-                        aria-label="Custom eye color"
-                        onChange={(e) =>
-                          updateVisualDna({ eyeColorHex: e.target.value })
-                        }
-                      />
-                    </div>
+                  <div className="cc-bible-row">
+                    <span>Posture &amp; Vibe</span>
+                    <p>{activeBible.postureAndBodyLanguage}</p>
+                  </div>
+                  <div className="cc-bible-row">
+                    <span>2005 Style</span>
+                    <p>{activeBible.signatureStyle2005}</p>
                   </div>
                 </div>
               </div>
@@ -651,6 +560,25 @@ export function CharacterCreatorPanel({
 
             {activeTab === "wardrobe" && (
               <div className="cc-stack">
+                {activeCharacterModel.outfitPresets.length > 0 && (
+                  <div className="cc-block">
+                    <span className="cc-label">Quick Outfit Presets</span>
+                    <div className="cc-part-grid">
+                      {activeCharacterModel.outfitPresets.map((preset) => (
+                        <button
+                          key={preset.presetId}
+                          type="button"
+                          className="cc-part-btn"
+                          onClick={() => applyOutfitPreset(preset.wardrobe)}
+                        >
+                          <span>{preset.label}</span>
+                          <small>Apply look</small>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {CREATOR_SLOTS.map(({ slot, label }) => {
                   const compatible = listCompatiblePartsForSlot(
                     bundle.wardrobeParts,

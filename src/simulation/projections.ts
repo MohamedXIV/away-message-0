@@ -2,6 +2,7 @@ import type {
   CharacterAppearance,
   CharacterExpression,
   CoreAttributes,
+  ProtagonistBasePresetId,
 } from "../characters/contracts";
 import type {
   ContainerOwnerKind,
@@ -97,6 +98,7 @@ export interface ActivitiesProjection {
 
 export interface ProtagonistSummaryProjection {
   readonly displayName: string;
+  readonly protagonistPresetId?: ProtagonistBasePresetId;
   readonly baseAttributes: CoreAttributes;
   readonly effectiveAttributes: CoreAttributes;
   readonly traitIds: readonly string[];

@@ -407,9 +407,9 @@ export const tests = [
     },
   },
   {
-    name: "all 6 cast characters resolve bespoke spritesheets across all 10 expressions and enforce strict physics bounds",
+    name: "all 10 starter cast characters resolve bespoke spritesheets across all 10 expressions and enforce strict physics bounds",
     run: () => {
-      assert.equal(INITIAL_LIVING_CHARACTERS.length, 6);
+      assert.equal(INITIAL_LIVING_CHARACTERS.length, 10);
       for (const char of INITIAL_LIVING_CHARACTERS) {
         const visual = resolveCharacterVisualState({
           character: char,

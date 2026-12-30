@@ -459,6 +459,125 @@
   font-size: 13px;
 }
 
+.cc-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cc-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px 14px;
+  text-align: left;
+  border: 1px solid rgba(240, 222, 196, 0.18);
+  background: #1d1915;
+  color: #f0e6d8;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.cc-preset-card:hover {
+  border-color: rgba(214, 169, 108, 0.48);
+  background: #25201b;
+}
+
+.cc-preset-card--active {
+  border-color: #d69a55;
+  background: rgba(214, 154, 85, 0.16);
+}
+
+.cc-preset-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-preset-card-head strong {
+  font-size: 14px;
+  color: #f9ebd6;
+}
+
+.cc-preset-sub {
+  font-size: 12px;
+  color: #cbb89d;
+}
+
+.cc-preset-meta {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: #a6957f;
+}
+
+.cc-lock-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid rgba(214, 154, 85, 0.34);
+  background: rgba(214, 154, 85, 0.08);
+  color: #ebd9be;
+}
+
+.cc-lock-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #d99d55;
+}
+
+.cc-lock-banner strong {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f5dfb9;
+  margin-bottom: 3px;
+}
+
+.cc-lock-banner p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbbba6;
+}
+
+.cc-bible-summary {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid rgba(240, 222, 196, 0.14);
+  background: #1a1613;
+}
+
+.cc-bible-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cc-bible-row span {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #b79c78;
+}
+
+.cc-bible-row strong {
+  font-size: 13px;
+  color: #f4e6d2;
+}
+
+.cc-bible-row p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #d8cabc;
+}
+
 @media (max-width: 860px) {
   .cc-grid {
     grid-template-columns: 1fr;
@@ -468,5 +587,9 @@
   .cc-stage {
     border-right: none;
     border-bottom: 1px solid rgba(240, 222, 196, 0.12);
+  }
+
+  .cc-preset-grid {
+    grid-template-columns: 1fr;
   }
 }

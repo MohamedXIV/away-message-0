@@ -51,6 +51,12 @@ import samSmile from "../../assets/characters/bespoke/sam_smile.png";
 import samSurprised from "../../assets/characters/bespoke/sam_surprised.png";
 import samTired from "../../assets/characters/bespoke/sam_tired.png";
 
+import tariqNeutral from "../../assets/characters/bespoke/tariq_neutral.png";
+import amaraNeutral from "../../assets/characters/bespoke/amara_neutral.png";
+import kenjiNeutral from "../../assets/characters/bespoke/kenji_neutral.png";
+import priyaNeutral from "../../assets/characters/bespoke/priya_neutral.png";
+import protagonistFemNeutral from "../../assets/characters/bespoke/protagonist_fem_neutral.png";
+
 import maraCinemaPlate from "../../assets/images/mara_cinema_portrait_rgba.png";
 import noraCinemaNeutral from "../../assets/images/nora_cinema_neutral_rgba.png";
 import noraCinemaShy from "../../assets/images/nora_cinema_shy_rgba.png";
@@ -107,7 +113,12 @@ export const BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
   roxy_shy: roxyShy,
   roxy_tired: roxyTired,
   roxy_surprised: roxySurprised,
-  // Senior Protagonist (8 expressions)
+  // New diverse starter cast (clean decontaminated RGBA bases, ready for Gemini Web expansion)
+  tariq_neutral: tariqNeutral,
+  amara_neutral: amaraNeutral,
+  kenji_neutral: kenjiNeutral,
+  priya_neutral: priyaNeutral,
+  // Senior Protagonist — Male (8 expressions) & Female Base
   protagonist_neutral: protagonistNeutral,
   protagonist_smile: protagonistSmile,
   protagonist_thoughtful: protagonistThoughtful,
@@ -116,6 +127,7 @@ export const BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
   protagonist_tired: protagonistTired,
   protagonist_sleepy: protagonistSleepy,
   protagonist_surprised: protagonistSurprised,
+  protagonist_fem_neutral: protagonistFemNeutral,
   // High-res cinema plates (optional alternate plates)
   plate_nora_neutral: noraCinemaNeutral,
   plate_nora_smile: noraCinemaSmile,
@@ -142,6 +154,10 @@ const CHARACTER_PREFIX_BY_ID: Readonly<Record<string, string>> = {
   npc_clerk_a: "sam",
   npc_luca: "luca",
   npc_roxy: "roxy",
+  npc_tariq: "tariq",
+  npc_amara: "amara",
+  npc_kenji: "kenji",
+  npc_priya: "priya",
   char_protagonist: "protagonist",
 };
 

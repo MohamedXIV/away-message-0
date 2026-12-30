@@ -284,6 +284,7 @@ export class SimulationEngine {
       }),
       protagonist: {
         displayName: this.state.protagonist.displayName,
+        protagonistPresetId: this.state.protagonist.protagonistPresetId,
         baseAttributes: this.state.protagonist.baseAttributes,
         effectiveAttributes: this.state.protagonist.effectiveAttributes,
         traitIds: this.state.protagonist.traitIds,

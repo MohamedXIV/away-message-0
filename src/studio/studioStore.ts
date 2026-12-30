@@ -28,11 +28,12 @@ import {
   resolveBespokeSpriteSheet,
   resolveCharacterPhysicsBounds,
 } from "../characters/bespokeSpritesheetDefaults";
+import { CHARACTER_BIBLE_BY_ID, resolveCharacterBible } from "../characters/characterBible";
 import { resolveEffectiveRenderMode } from "../characters/semiStylizedRigMath";
 import { attachSemiStylizedRigBindings } from "../characters/semiStylizedWardrobeDefaults";
 import { INITIAL_WORLD_CATALOG } from "../world/catalog/initialWorldCatalog";
 
-export const STUDIO_BUNDLE_STORAGE_KEY = "away_message_0_studio_bundle_v2";
+export const STUDIO_BUNDLE_STORAGE_KEY = "away_message_0_studio_bundle_v3";
 
 export interface StudioGlobalPhysicsConfig {
   readonly enableRapier2d: boolean;
@@ -504,6 +505,11 @@ export function parseStudioBundleJson(
       wardrobeParts: attachSemiStylizedRigBindings(parsed.wardrobeParts),
       characters: parsed.characters.map((character) => ({
         ...character,
+        identityLocked:
+          typeof character.identityLocked === "boolean"
+            ? character.identityLocked
+            : Boolean(CHARACTER_BIBLE_BY_ID[character.characterId]),
+        bible: resolveCharacterBible(character) ?? undefined,
         visualDna: {
           ...character.visualDna,
           renderMode: resolveEffectiveRenderMode(character.visualDna.renderMode),
@@ -594,6 +600,8 @@ export function duplicateLivingCharacter(
     displayName: newDisplayName,
     shortName: newDisplayName.split(" ")[0] || newDisplayName,
     role: source.role === "protagonist" ? "secondary" : source.role,
+    identityLocked: false,
+    protagonistPresetId: undefined,
     visualDna: {
       ...source.visualDna,
       observableTraits: [...source.visualDna.observableTraits],

@@ -204,6 +204,7 @@ export function validateCharacterDraft(
     characterId: PROTAGONIST_CHARACTER_ID,
     displayName: trimmedName || "Senior Protagonist",
     role: "protagonist",
+    protagonistPresetId: draft.protagonistPresetId ?? "protagonist_masc",
     baseAttributes: { ...draft.allocatedAttributes } as CoreAttributes,
     effectiveAttributes,
     traitIds: uniqueTraitIds,

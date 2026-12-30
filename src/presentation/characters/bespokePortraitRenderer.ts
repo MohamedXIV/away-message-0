@@ -339,9 +339,10 @@ export function renderBespokeCharacterPortrait(
     resolveBespokeExpressionAssetKey(sheet, "neutral", false, false),
   );
 
-  // Reset crossfade cleanly when switching characters; advance only once activeImg is ready
-  if (runtime.currentCharacterId !== visualState.characterId) {
-    runtime.currentCharacterId = visualState.characterId;
+  // Reset crossfade cleanly when switching characters or base spritesheets (e.g., Male/Female Protagonist preset)
+  const sheetIdentityKey = `${visualState.characterId}__${sheet.sheetId}`;
+  if (runtime.currentCharacterId !== sheetIdentityKey) {
+    runtime.currentCharacterId = sheetIdentityKey;
     runtime.currentKey = targetKey;
     runtime.previousKey = null;
     runtime.crossfadeElapsedMs = bounds.expressionCrossfadeMs;

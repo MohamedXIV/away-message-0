@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
 import { createDefaultBrowserAudioBackend } from "../audio/webAudioBackend";
+import { applyProtagonistPreset } from "../characters/characterBible";
 import { PROTAGONIST_CHARACTER_ID } from "../characters/initialCharacterCatalog";
 import { toLegacyNpcDefinitions } from "../characters/livingCharacterRoster";
 import { CharacterCreatorPanel } from "../characters/ui/CharacterCreatorPanel";
@@ -2946,6 +2947,12 @@ export function App() {
                     traitIds: hud.protagonist.traitIds,
                     perkIds: hud.protagonist.perkIds,
                     appearance: hud.protagonist.appearance,
+                    protagonistPresetId:
+                      studioBundle.characters.find(
+                        (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
+                      )?.protagonistPresetId ??
+                      hud.protagonist.protagonistPresetId ??
+                      "protagonist_masc",
                     visualDna: studioBundle.characters.find(
                       (c) => c.characterId === PROTAGONIST_CHARACTER_ID,
                     )?.visualDna,
@@ -2959,28 +2966,29 @@ export function App() {
                   studioBundle={studioBundle}
                   onApplyDraft={(draft) => {
                     simulationRef.current?.applyCharacterDraft(draft);
-                    if (draft.visualDna && draft.modularWardrobe) {
-                      const nextBundle: GameStudioBundle = {
-                        ...studioBundle,
-                        updatedAtIso: new Date().toISOString(),
-                        characters: studioBundle.characters.map((ch) =>
-                          ch.characterId === PROTAGONIST_CHARACTER_ID
-                            ? {
-                                ...ch,
-                                displayName:
-                                  draft.displayName.trim() || ch.displayName,
-                                visualDna: draft.visualDna ?? ch.visualDna,
-                                activeWardrobe:
-                                  draft.modularWardrobe ?? ch.activeWardrobe,
-                                defaultPose:
-                                  draft.defaultPose ?? ch.defaultPose,
-                              }
-                            : ch,
-                        ),
-                      };
-                      persistStudioBundleToStorage(nextBundle);
-                      setStudioBundle(nextBundle);
-                    }
+                    const nextBundle: GameStudioBundle = {
+                      ...studioBundle,
+                      updatedAtIso: new Date().toISOString(),
+                      characters: studioBundle.characters.map((ch) => {
+                        if (ch.characterId !== PROTAGONIST_CHARACTER_ID) {
+                          return ch;
+                        }
+                        const withPreset = draft.protagonistPresetId
+                          ? applyProtagonistPreset(ch, draft.protagonistPresetId)
+                          : ch;
+                        return {
+                          ...withPreset,
+                          displayName:
+                            draft.displayName.trim() || withPreset.displayName,
+                          activeWardrobe:
+                            draft.modularWardrobe ?? withPreset.activeWardrobe,
+                          defaultPose:
+                            draft.defaultPose ?? withPreset.defaultPose,
+                        };
+                      }),
+                    };
+                    persistStudioBundleToStorage(nextBundle);
+                    setStudioBundle(nextBundle);
                     setActiveDrawer(null);
                   }}
                   onClose={() => setActiveDrawer(null)}
@@ -3630,10 +3638,12 @@ export function App() {
                         ch.characterId === PROTAGONIST_CHARACTER_ID
                           ? {
                               ...ch,
-                              visualDna: {
-                                ...ch.visualDna,
-                                hairColorHex: nextHairColorHex,
-                              },
+                              visualDna: ch.identityLocked
+                                ? ch.visualDna
+                                : {
+                                    ...ch.visualDna,
+                                    hairColorHex: nextHairColorHex,
+                                  },
                               activeWardrobe: nextWardrobe,
                             }
                           : ch,
@@ -3643,7 +3653,7 @@ export function App() {
                     setStudioBundle(nextBundle);
                     setWardrobeMirrorOpen(false);
                     setAmbientThought(
-                      "Adjusted my collar and hair in the motel closet mirror.",
+                      "Adjusted my collar and outfit in the motel closet mirror.",
                     );
                   }}
                   onClose={() => setWardrobeMirrorOpen(false)}
@@ -3673,6 +3683,7 @@ export function App() {
                 traitIds: hud.protagonist.traitIds,
                 perkIds: hud.protagonist.perkIds,
                 appearance: hud.protagonist.appearance,
+                protagonistPresetId: protag.protagonistPresetId,
                 visualDna: protag.visualDna,
                 modularWardrobe: protag.activeWardrobe,
                 defaultPose: protag.defaultPose,

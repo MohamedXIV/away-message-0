@@ -451,6 +451,34 @@ export interface CharacterOutfitPreset {
   readonly wardrobe: ModularWardrobeLoadout;
 }
 
+export type CharacterTownPillar =
+  | "school"
+  | "cafe"
+  | "neighborhood"
+  | "online";
+
+export type ProtagonistBasePresetId =
+  | "protagonist_masc"
+  | "protagonist_fem";
+
+export type RecommendedChromaKeyHex = "#00FF00" | "#FF00FF";
+
+export interface CharacterBibleProfile {
+  readonly heritage: string;
+  readonly archetype: string;
+  readonly townPillar: CharacterTownPillar;
+  readonly romanceable: boolean;
+  readonly romanceVibe: string;
+  readonly personalityCore: string;
+  readonly postureAndBodyLanguage: string;
+  readonly signatureStyle2005: string;
+  readonly keyExpressions: readonly CharacterExpression[];
+  readonly speechCadence: string;
+  readonly imHandle: string;
+  readonly recommendedChromaKeyHex: RecommendedChromaKeyHex;
+  readonly chromaKeyReason: string;
+}
+
 export interface LivingCharacterDefinition {
   readonly characterId: string;
   readonly displayName: string;
@@ -460,6 +488,9 @@ export interface LivingCharacterDefinition {
   readonly reach: "local" | "remote";
   readonly voiceTag: string;
   readonly bio: string;
+  readonly identityLocked?: boolean;
+  readonly protagonistPresetId?: ProtagonistBasePresetId;
+  readonly bible?: CharacterBibleProfile;
   readonly visualDna: CharacterVisualDna;
   readonly activeWardrobe: ModularWardrobeLoadout;
   readonly outfitPresets: readonly CharacterOutfitPreset[];
@@ -480,6 +511,7 @@ export interface LivingCharacterDefinition {
 
 export interface CharacterDraft {
   readonly displayName: string;
+  readonly protagonistPresetId?: ProtagonistBasePresetId;
   readonly allocatedAttributes: CoreAttributes;
   readonly traitIds: readonly string[];
   readonly perkIds: readonly string[];
@@ -493,6 +525,7 @@ export interface CharacterProfile {
   readonly characterId: string;
   readonly displayName: string;
   readonly role: "protagonist" | "npc";
+  readonly protagonistPresetId?: ProtagonistBasePresetId;
   readonly baseAttributes: CoreAttributes;
   readonly effectiveAttributes: CoreAttributes;
   readonly traitIds: readonly string[];

@@ -221,33 +221,39 @@ export function WardrobeMirrorModal({
                   </div>
                 )}
 
-                <div className="cc-block">
-                  <span className="cc-label">Hair Tint</span>
-                  <div className="cc-swatches">
-                    {HAIR_TINTS.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        className={
-                          hairColorHex.toLowerCase() === hex
-                            ? "cc-swatch cc-swatch--active"
-                            : "cc-swatch"
-                        }
-                        style={{ background: hex }}
-                        aria-label={`Hair tint ${hex}`}
-                        onClick={() => setHairColorHex(hex)}
+                {!protagonist.identityLocked && (
+                  <div className="cc-block">
+                    <span className="cc-label">Hair Tint</span>
+                    <div className="cc-swatches">
+                      {HAIR_TINTS.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          className={
+                            hairColorHex.toLowerCase() === hex
+                              ? "cc-swatch cc-swatch--active"
+                              : "cc-swatch"
+                          }
+                          style={{ background: hex }}
+                          aria-label={`Hair tint ${hex}`}
+                          onClick={() => setHairColorHex(hex)}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={hairColorHex}
+                        aria-label="Custom hair tint"
+                        onChange={(e) => setHairColorHex(e.target.value)}
                       />
-                    ))}
-                    <input
-                      type="color"
-                      value={hairColorHex}
-                      aria-label="Custom hair tint"
-                      onChange={(e) => setHairColorHex(e.target.value)}
-                    />
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {MIRROR_SLOTS.map(({ slot, label }) => {
+                {MIRROR_SLOTS.filter(
+                  ({ slot }) =>
+                    !protagonist.identityLocked ||
+                    (slot !== "hair_back" && slot !== "hair_front"),
+                ).map(({ slot, label }) => {
                   const compatible = listCompatiblePartsForSlot(
                     bundle.wardrobeParts,
                     slot,

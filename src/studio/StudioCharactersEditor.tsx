@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 
 import {
@@ -10,6 +11,10 @@ import {
   resolveBespokeSpriteSheet,
   resolveCharacterPhysicsBounds,
 } from "../characters/bespokeSpritesheetDefaults";
+import {
+  applyProtagonistPreset,
+  PROTAGONIST_BASE_PRESETS,
+} from "../characters/characterBible";
 import {
   CHARACTER_EXPRESSIONS,
   CHARACTER_FACETS,
@@ -25,9 +30,11 @@ import {
   type CharacterRenderMode,
   type CharacterRoutineBlock,
   type LivingCharacterDefinition,
+  type ProtagonistBasePresetId,
   type SpriteSheetFrameSlot,
   type WardrobeSlot,
 } from "../characters/contracts";
+import { PROTAGONIST_CHARACTER_ID } from "../characters/initialCharacterCatalog";
 import { deriveCharacterMindGoals } from "../characters/livingCharacterRoster";
 import { resolveEffectiveRenderMode } from "../characters/semiStylizedRigMath";
 import {
@@ -36,9 +43,11 @@ import {
 } from "../presentation/characters/bespokeAssetCatalog";
 import type { Weekday } from "../simulation/clock/worldClock";
 import type { GameStudioBundle } from "./studioStore";
+import { StudioCharacterBiblePanel } from "./StudioCharacterBiblePanel";
 import { StudioVideoChromaEditor } from "./StudioVideoChromaEditor";
 
 type CharacterSubTab =
+  | "bible"
   | "portraits"
   | "video_chroma"
   | "physics_bounds"
@@ -116,9 +125,11 @@ export function StudioCharactersEditor({
   onPreviewPose,
   onPreviewExpression,
 }: StudioCharactersEditorProps) {
-  const [subTab, setSubTab] = useState<CharacterSubTab>("portraits");
+  const [subTab, setSubTab] = useState<CharacterSubTab>("bible");
   const [newPresetName, setNewPresetName] = useState("");
   const [newPlateKey, setNewPlateKey] = useState("relaxed_neutral");
+  const isIdentityLocked = Boolean(character.identityLocked);
+  const isProtagonist = character.characterId === PROTAGONIST_CHARACTER_ID;
 
   const derivedGoals = deriveCharacterMindGoals(character.needs);
   const currentBodyType =
@@ -283,11 +294,12 @@ export function StudioCharactersEditor({
       <div className="studio-subtabs" role="tablist" aria-label="Character editor sections">
         {(
           [
+            ["bible", "Bible & Prompts"],
             ["portraits", "Spritesheet & Expressions"],
             ["video_chroma", "Video & Chroma-Key"],
             ["physics_bounds", "Physics & Bounds"],
             ["identity", "Identity & Engine"],
-            ["wardrobe", "DNA & Wardrobe"],
+            ["wardrobe", "Wardrobe & Outfits"],
             ["stats", "Stats & Traits"],
             ["routine", "Routine"],
             ["mind", "Mind & Relations"],
@@ -310,8 +322,65 @@ export function StudioCharactersEditor({
         ))}
       </div>
 
+      {subTab === "bible" && (
+        <StudioCharacterBiblePanel
+          character={character}
+          previewExpression={previewExpression}
+          onUpdateCharacter={onUpdateCharacter}
+          onPreviewExpression={onPreviewExpression}
+        />
+      )}
+
       {subTab === "identity" && (
         <div className="studio-form-stack">
+          {isIdentityLocked && (
+            <div className="studio-lock-banner studio-lock-banner--locked">
+              <div className="studio-lock-banner__title">
+                <Lock size={14} aria-hidden="true" />
+                <strong>Core Silhouette Locked</strong>
+              </div>
+              <span className="studio-inline-meta">
+                Body Type, Height, and Width Scale are locked to preserve canonical character identity. Display Name, Role, Voice, Bio, and Render Engine remain editable.
+              </span>
+            </div>
+          )}
+
+          {isProtagonist && (
+            <div className="studio-block">
+              <div className="studio-section-head">
+                <h3>Protagonist Locked Base Preset</h3>
+                <span className="studio-inline-meta">
+                  Switch between Male Senior and Female Senior
+                </span>
+              </div>
+              <div className="studio-btn-wrap">
+                {(
+                  Object.values(PROTAGONIST_BASE_PRESETS) as readonly (typeof PROTAGONIST_BASE_PRESETS)[ProtagonistBasePresetId][]
+                ).map((preset) => {
+                  const active =
+                    (character.protagonistPresetId ?? "protagonist_masc") ===
+                    preset.presetId;
+                  return (
+                    <button
+                      key={preset.presetId}
+                      type="button"
+                      className={
+                        active ? "studio-btn studio-btn--active" : "studio-btn"
+                      }
+                      onClick={() => {
+                        onUpdateCharacter(
+                          applyProtagonistPreset(character, preset.presetId),
+                        );
+                        onPreviewExpression(preset.defaultExpression);
+                      }}
+                    >
+                      {`${preset.label} (${preset.visualDna.heightCm} cm)`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="studio-grid-2">
             <label className="studio-field">
               <span>Display Name</span>
@@ -341,10 +410,14 @@ export function StudioCharactersEditor({
 
           <div className="studio-grid-3">
             <label className="studio-field">
-              <span>Shared Body Type</span>
+              <span>
+                {isIdentityLocked ? "Shared Body Type (Locked)" : "Shared Body Type"}
+              </span>
               <select
+                disabled={isIdentityLocked}
                 value={character.visualDna.bodyTypeId}
                 onChange={(e) => {
+                  if (isIdentityLocked) return;
                   const nextBt = bundle.bodyTypes.find(
                     (b) => b.bodyTypeId === e.target.value,
                   );
@@ -366,41 +439,53 @@ export function StudioCharactersEditor({
               </select>
             </label>
             <label className="studio-field">
-              <span>{`Height (${character.visualDna.heightCm} cm)`}</span>
+              <span>
+                {isIdentityLocked
+                  ? `Height (${character.visualDna.heightCm} cm · Locked)`
+                  : `Height (${character.visualDna.heightCm} cm)`}
+              </span>
               <input
                 type="range"
+                disabled={isIdentityLocked}
                 min={currentBodyType?.minHeightCm ?? 150}
                 max={currentBodyType?.maxHeightCm ?? 196}
                 step={1}
                 value={character.visualDna.heightCm}
-                onChange={(e) =>
+                onChange={(e) => {
+                  if (isIdentityLocked) return;
                   onUpdateCharacter({
                     ...character,
                     visualDna: {
                       ...character.visualDna,
                       heightCm: Number(e.target.value),
                     },
-                  })
-                }
+                  });
+                }}
               />
             </label>
             <label className="studio-field">
-              <span>{`Width Scale (${character.visualDna.widthScale.toFixed(2)}x)`}</span>
+              <span>
+                {isIdentityLocked
+                  ? `Width Scale (${character.visualDna.widthScale.toFixed(2)}x · Locked)`
+                  : `Width Scale (${character.visualDna.widthScale.toFixed(2)}x)`}
+              </span>
               <input
                 type="range"
+                disabled={isIdentityLocked}
                 min={0.85}
                 max={1.18}
                 step={0.01}
                 value={character.visualDna.widthScale}
-                onChange={(e) =>
+                onChange={(e) => {
+                  if (isIdentityLocked) return;
                   onUpdateCharacter({
                     ...character,
                     visualDna: {
                       ...character.visualDna,
                       widthScale: Number(e.target.value),
                     },
-                  })
-                }
+                  });
+                }}
               />
             </label>
           </div>
@@ -421,7 +506,7 @@ export function StudioCharactersEditor({
                 }
               >
                 <option value="bespoke_spritesheet">
-                  Bespoke Character Spritesheet (Default)
+                  Bespoke Spritesheet (Default)
                 </option>
                 <option value="semi_stylized_png_rig">
                   Experimental Modular PNG Rig
@@ -480,9 +565,15 @@ export function StudioCharactersEditor({
       {subTab === "wardrobe" && (
         <div className="studio-form-stack">
           <div className="studio-section-head">
-            <h3>Visual DNA Palette</h3>
+            <h3>
+              {isIdentityLocked
+                ? "Visual DNA Palette (Identity Locked)"
+                : "Visual DNA Palette"}
+            </h3>
             <span className="studio-inline-meta">
-              {`${currentBodyType?.displayName ?? character.visualDna.bodyTypeId} · ${character.visualDna.heightCm} cm`}
+              {isIdentityLocked
+                ? `Locked · ${currentBodyType?.displayName ?? character.visualDna.bodyTypeId} · ${character.visualDna.heightCm} cm`
+                : `${currentBodyType?.displayName ?? character.visualDna.bodyTypeId} · ${character.visualDna.heightCm} cm`}
             </span>
           </div>
 
@@ -496,19 +587,28 @@ export function StudioCharactersEditor({
                 ["blushTintHex", "Blush"],
               ] as const
             ).map(([field, label]) => (
-              <label key={field} className="studio-color-chip">
+              <label
+                key={field}
+                className={
+                  isIdentityLocked
+                    ? "studio-color-chip studio-color-chip--locked"
+                    : "studio-color-chip"
+                }
+              >
                 <input
                   type="color"
+                  disabled={isIdentityLocked}
                   value={character.visualDna[field]}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    if (isIdentityLocked) return;
                     onUpdateCharacter({
                       ...character,
                       visualDna: {
                         ...character.visualDna,
                         [field]: e.target.value,
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
                 <span>{label}</span>
               </label>
