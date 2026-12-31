@@ -26,6 +26,7 @@ const TEST_FILES = [
   "/tests/characterSystemAndStudio.test.ts",
   "/tests/characterBible.test.ts",
   "/tests/painterlyUnifierShader.test.ts",
+  "/tests/portraitPbrAndWetness.test.ts",
 ];
 
 const server = await createServer({
