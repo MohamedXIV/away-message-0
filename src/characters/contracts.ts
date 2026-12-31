@@ -317,6 +317,8 @@ export interface CharacterSpriteSheetConfig {
   readonly sheetId: string;
   readonly displayName: string;
   readonly frameMap: Readonly<Partial<Record<SpriteSheetFrameSlot, string>>>;
+  /** Optional dedicated rain-soaked (_wet) portrait variants per expression */
+  readonly wetFrameMap?: Readonly<Partial<Record<SpriteSheetFrameSlot, string>>>;
   readonly scale: number;
   readonly offsetY: number;
 }

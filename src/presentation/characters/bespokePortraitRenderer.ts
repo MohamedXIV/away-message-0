@@ -14,6 +14,11 @@ import {
   getActivePainterlyUnifierConfig,
   type PainterlyUnifierConfig,
 } from "../shaders/painterlyUnifierShader";
+import {
+  applyPortraitPbrToCanvas,
+  getActivePortraitPbrConfig,
+  type PortraitPbrConfig,
+} from "../shaders/portraitPbrMaterial";
 import type { TimeOfDayPhase } from "../vn/VnSceneArt";
 import { resolveBespokeAssetUrl } from "./bespokeAssetCatalog";
 import {
@@ -23,8 +28,9 @@ import {
 
 /**
  * Presentation-only renderer for Bespoke Per-Character Expression Spritesheets
- * paired with strictly-bounded Spring-Bone + Rapier2D living portrait motion
- * and the configurable Painterly Style Unifier pass.
+ * paired with strictly-bounded Spring-Bone + Rapier2D living portrait motion,
+ * Still-Portrait PBR (Normal + packed ORM + Dynamic Wetness), and the
+ * configurable Painterly Style Unifier pass.
  */
 
 const BESPOKE_IMAGE_CACHE = new Map<string, HTMLImageElement>();
@@ -82,6 +88,13 @@ export function preloadCharacterBespokeSheet(
   for (const assetKey of Object.values(sheet.frameMap)) {
     if (assetKey) {
       getBespokeImageOrLoad(assetKey);
+    }
+  }
+  if (sheet.wetFrameMap) {
+    for (const wetAssetKey of Object.values(sheet.wetFrameMap)) {
+      if (wetAssetKey) {
+        getBespokeImageOrLoad(wetAssetKey);
+      }
     }
   }
 }
@@ -293,13 +306,16 @@ export interface RenderBespokePortraitParams {
   readonly pendingImpulseX: number;
   readonly reducedMotion: boolean;
   readonly showDebugRig: boolean;
+  readonly isRainSoaked?: boolean;
+  readonly pbrConfig?: PortraitPbrConfig;
   readonly painterlyConfig?: PainterlyUnifierConfig;
 }
 
 /**
- * Renders a character's bespoke expression spritesheet portrait or live chroma-key video
- * with smooth expression crossfade, configurable Painterly Style Unifier pass,
- * scene relighting, and strictly-clamped Spring-Bone & Rapier2D physics motion.
+ * Renders a character's bespoke still portrait (including dedicated `_wet` rain-soaked variants)
+ * or optional hero chroma-key video with smooth 170ms expression crossfade, Still-Portrait PBR
+ * (Normal + ORM + Dynamic Wetness), configurable Painterly Style Unifier pass, scene relighting,
+ * and strictly-clamped Spring-Bone & Rapier2D physics motion.
  * Returns true if a bespoke frame was drawn; false if still loading or unavailable.
  */
 export function renderBespokeCharacterPortrait(
@@ -322,6 +338,8 @@ export function renderBespokeCharacterPortrait(
     pendingImpulseX,
     reducedMotion,
     showDebugRig,
+    isRainSoaked = false,
+    pbrConfig,
     painterlyConfig,
   } = params;
 
@@ -336,6 +354,7 @@ export function renderBespokeCharacterPortrait(
     visualState.expression,
     speakingOpen,
     blinkActive,
+    isRainSoaked,
   );
   if (!targetKey) return false;
 
@@ -344,7 +363,7 @@ export function renderBespokeCharacterPortrait(
     ? getBespokeImageOrLoad(runtime.previousKey)
     : null;
   const fallbackNeutral = getBespokeImageOrLoad(
-    resolveBespokeExpressionAssetKey(sheet, "neutral", false, false),
+    resolveBespokeExpressionAssetKey(sheet, "neutral", false, false, isRainSoaked),
   );
 
   // Reset crossfade cleanly when switching characters or base spritesheets (e.g., Male/Female Protagonist preset)
@@ -531,6 +550,14 @@ export function renderBespokeCharacterPortrait(
   targetCtx.restore();
 
   if (buffer) {
+    const basePbr = pbrConfig ?? getActivePortraitPbrConfig();
+    const effectivePbr =
+      isRainSoaked && basePbr.wetness < 0.35
+        ? { ...basePbr, wetness: 0.45 }
+        : basePbr;
+    if (effectivePbr.enabled) {
+      applyPortraitPbrToCanvas(buffer.canvas, effectivePbr, buffer.canvas);
+    }
     const activePainterly = painterlyConfig ?? getActivePainterlyUnifierConfig();
     if (activePainterly.enabled && activePainterly.strength > 0.001) {
       applyPainterlyPassToCanvas(buffer.canvas, activePainterly, buffer.canvas);

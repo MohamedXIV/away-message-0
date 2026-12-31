@@ -233,7 +233,7 @@ export const PHYSICS_BOUNDS_BY_CHARACTER_ID: Readonly<
 
 export const PROTAGONIST_FEM_SPRITESHEET: CharacterSpriteSheetConfig = {
   sheetId: "sheet_protagonist_fem_2005_v1",
-  displayName: "Senior Protagonist (Female) — Room 206 Knit Hoodie Sheet",
+  displayName: "Senior Protagonist (Female) — Room 206 Indie Hoodie Sheet",
   scale: 1.0,
   offsetY: 0,
   frameMap: {
@@ -553,6 +553,13 @@ export function resolveBespokeSpriteSheet(
   if (!override) {
     return defaultSheet;
   }
+  const mergedWetMap =
+    defaultSheet?.wetFrameMap || override.wetFrameMap
+      ? {
+          ...(defaultSheet?.wetFrameMap ?? {}),
+          ...(override.wetFrameMap ?? {}),
+        }
+      : undefined;
   return {
     sheetId: override.sheetId || defaultSheet?.sheetId || `sheet_${characterId}`,
     displayName:
@@ -565,20 +572,34 @@ export function resolveBespokeSpriteSheet(
       ...(defaultSheet?.frameMap ?? {}),
       ...(override.frameMap ?? {}),
     },
+    ...(mergedWetMap ? { wetFrameMap: mergedWetMap } : {}),
   };
 }
 
 /**
  * Resolves the exact portrait asset key (or uploaded data URL) from a character's
- * bespoke spritesheet, with graceful speaking / blink / neutral fallbacks.
+ * bespoke spritesheet, with optional dedicated rain-soaked (`_wet`) variant selection
+ * and graceful speaking / neutral fallbacks.
  */
 export function resolveBespokeExpressionAssetKey(
   sheet: CharacterSpriteSheetConfig | null,
   expression: CharacterExpression,
   speakingOpen = false,
   blinkActive = false,
+  preferWetVariant = false,
 ): string | null {
   if (!sheet) return null;
+
+  if (preferWetVariant && sheet.wetFrameMap) {
+    const wetMap = sheet.wetFrameMap;
+    if (speakingOpen && wetMap.talk_open) {
+      return wetMap.talk_open;
+    }
+    const wetExact = wetMap[expression];
+    if (wetExact) return wetExact;
+    if (wetMap.neutral) return wetMap.neutral;
+  }
+
   const map = sheet.frameMap;
   if (speakingOpen && map.talk_open) {
     return map.talk_open;
