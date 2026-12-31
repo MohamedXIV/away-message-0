@@ -1,5 +1,11 @@
 import type { OsSoundSchemeId } from "../computer/osGenerations";
 import type { WeatherSnapshot } from "../world/weatherEngine";
+import {
+  resolveAdaptiveMusic,
+  type MusicDirectorDecision,
+  type MusicDirectorInput,
+  type MusicTrackId,
+} from "./musicDirector";
 
 export type SpatialAudioBus = "master" | "sfx" | "ambience" | "music" | "os_ui";
 
@@ -14,12 +20,26 @@ export type SpatialCueId =
   | "cue_os_boot"
   | "cue_os_error"
   | "cue_window_open"
-  | "cue_cash_register";
+  | "cue_cash_register"
+  | "cue_light_switch"
+  | "cue_kettle_boil"
+  | "cue_blinds_toggle"
+  | "cue_footstep_transition"
+  | "cue_bus_chime"
+  | "cue_dialogue_blip"
+  | "cue_payday_chime"
+  | "cue_wardrobe_rustle";
 
 export interface AmbienceLayerSpec {
   readonly layerId: string;
   readonly gain: number;
   readonly stereoPan: number;
+}
+
+export interface MusicPlaybackOptions {
+  readonly crossfadeSec?: number;
+  readonly gain?: number;
+  readonly loop?: boolean;
 }
 
 export interface AudioBackendAdapter {
@@ -29,6 +49,8 @@ export interface AudioBackendAdapter {
   setMuted(muted: boolean): void;
   playCue(cueId: SpatialCueId, bus: SpatialAudioBus, stereoPan?: number): void;
   setAmbienceLayers(layers: readonly AmbienceLayerSpec[]): void;
+  setMusicTrack?(url: string | null, options?: MusicPlaybackOptions): void;
+  setMusicDuck?(duckFactor: number): void;
   dispose(): void;
 }
 
@@ -38,6 +60,9 @@ export interface SpatialAudioSnapshot {
   readonly muted: boolean;
   readonly activeSoundScheme: OsSoundSchemeId;
   readonly activeAmbience: readonly AmbienceLayerSpec[];
+  readonly activeMusicTrackId: MusicTrackId | null;
+  readonly activeMusicTitle: string | null;
+  readonly activeMusicMood: string | null;
   readonly lastCueId: SpatialCueId | null;
   readonly busVolumes: Readonly<Record<SpatialAudioBus, number>>;
 }
@@ -67,6 +92,12 @@ export function resolveAmbienceForEnvironment(params: {
           gain: 0.28,
           stereoPan: 0.2,
         },
+      );
+      break;
+    case "space_starlight_cafe":
+      baseLayers.push(
+        { layerId: "amb_cafe_warm_murmur", gain: 0.34, stereoPan: -0.15 },
+        { layerId: "amb_cafe_espresso_steam", gain: 0.24, stereoPan: 0.35 },
       );
       break;
     case "space_neighborhood_corner_mart":
@@ -128,15 +159,17 @@ class HeadlessAudioBackend implements AudioBackendAdapter {
   public setMuted(): void {}
   public playCue(): void {}
   public setAmbienceLayers(): void {}
+  public setMusicTrack(): void {}
+  public setMusicDuck(): void {}
   public dispose(): void {}
 }
 
 /**
  * SpatialAudioEngine:
- * Renderer-neutral multi-bus audio orchestrator with OS sound schemes and
- * environment-reactive spatial ambience. Designed around AudioBackendAdapter
- * so Web Audio API works immediately and FMOD Studio (HTML5/WASM) can drop in
- * without modifying gameplay or UI code.
+ * Renderer-neutral multi-bus audio orchestrator with OS sound schemes,
+ * adaptive soundtrack director, and environment-reactive spatial ambience.
+ * Designed around AudioBackendAdapter so Web Audio API works immediately
+ * and FMOD Studio (HTML5/WASM) can drop in without modifying gameplay or UI code.
  */
 export class SpatialAudioEngine {
   private readonly backend: AudioBackendAdapter;
@@ -144,6 +177,7 @@ export class SpatialAudioEngine {
   private muted = false;
   private activeSoundScheme: OsSoundSchemeId = "orion50";
   private activeAmbience: readonly AmbienceLayerSpec[] = [];
+  private activeMusicDecision: MusicDirectorDecision | null = null;
   private lastCueId: SpatialCueId | null = null;
   private busVolumes: Record<SpatialAudioBus, number> = {
     master: 0.8,
@@ -200,6 +234,26 @@ export class SpatialAudioEngine {
     return layers;
   }
 
+  public syncAdaptiveMusic(input: MusicDirectorInput): MusicDirectorDecision {
+    const decision = resolveAdaptiveMusic(input);
+    const prevTrackId = this.activeMusicDecision?.trackId ?? null;
+    const prevDuck = this.activeMusicDecision?.duckFactor ?? 1.0;
+    this.activeMusicDecision = decision;
+
+    if (prevTrackId !== decision.trackId) {
+      this.backend.setMusicTrack?.(decision.track.url, {
+        crossfadeSec: decision.crossfadeSec,
+        gain: decision.track.defaultGain,
+        loop: decision.track.loop,
+      });
+    }
+    if (prevDuck !== decision.duckFactor || prevTrackId !== decision.trackId) {
+      this.backend.setMusicDuck?.(decision.duckFactor);
+    }
+
+    return decision;
+  }
+
   public getSnapshot(): SpatialAudioSnapshot {
     return {
       backendId: this.backend.backendId,
@@ -207,6 +261,9 @@ export class SpatialAudioEngine {
       muted: this.muted,
       activeSoundScheme: this.activeSoundScheme,
       activeAmbience: this.activeAmbience,
+      activeMusicTrackId: this.activeMusicDecision?.trackId ?? null,
+      activeMusicTitle: this.activeMusicDecision?.track.title ?? null,
+      activeMusicMood: this.activeMusicDecision?.track.moodLabel ?? null,
       lastCueId: this.lastCueId,
       busVolumes: { ...this.busVolumes },
     };

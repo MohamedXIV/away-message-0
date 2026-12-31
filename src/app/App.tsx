@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { SpatialAudioEngine } from "../audio/spatialAudioEngine";
+import { SpatialAudioEngine, type SpatialAudioBus, type SpatialCueId } from "../audio/spatialAudioEngine";
 import { createDefaultBrowserAudioBackend } from "../audio/webAudioBackend";
 import { applyProtagonistPreset } from "../characters/characterBible";
 import { PROTAGONIST_CHARACTER_ID } from "../characters/initialCharacterCatalog";
@@ -111,7 +111,7 @@ import {
 } from "../computer/pulseRuntime";
 import { createInitialEmailState, type EmailClientState } from "../desktop/comms";
 import { OrionDesktopShell } from "../desktop/ui/OrionDesktopShell";
-import { playOrionSfx } from "../desktop/ui/orionAudio";
+import { playOrionSfx, syncOrionAudioBusState } from "../desktop/ui/orionAudio";
 import { AlderBankAtmModal } from "../world/ui/AlderBankAtmModal";
 import { ByteAndCircuitShopModal } from "../world/ui/ByteAndCircuitShopModal";
 import { DeskRestorationModal } from "../world/ui/DeskRestorationModal";
@@ -410,6 +410,21 @@ export function App() {
     DEFAULT_ACCESSIBILITY_PREFERENCES,
   );
   const [audioMuted, setAudioMuted] = useState(false);
+  const [busVolumes, setBusVolumes] = useState<Record<SpatialAudioBus, number>>({
+    master: 0.8,
+    music: 0.6,
+    ambience: 0.55,
+    sfx: 0.85,
+    os_ui: 0.75,
+  });
+  const [retroAmpTrackId, setRetroAmpTrackId] = useState<string | null>(null);
+  const [paydayBoostActive, setPaydayBoostActive] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<{
+    readonly title: string;
+    readonly mood: string;
+  } | null>(null);
+  const prevCashCentsRef = useRef<number | null>(null);
+  const paydayTimerRef = useRef<number | null>(null);
   const [mutableProps, setMutableProps] = useState<MutablePropsRegistryState>(
     () => createInitialMutableProps(),
   );
@@ -463,7 +478,19 @@ export function App() {
 
   const handleToggleRoomProp = useCallback(
     (propId: string, onTag: string, offTag: string): void => {
-      audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      let cueId: SpatialCueId = "cue_hotspot_click";
+      if (propId.includes("lamp") || propId.includes("light")) {
+        cueId = "cue_light_switch";
+      } else if (propId.includes("blinds")) {
+        cueId = "cue_blinds_toggle";
+      } else if (propId.includes("kettle")) {
+        cueId = "cue_kettle_boil";
+      } else if (propId.includes("door")) {
+        cueId = "cue_door_open";
+      } else if (propId.includes("jacket")) {
+        cueId = "cue_wardrobe_rustle";
+      }
+      audioRef.current?.playCue(cueId, "sfx");
       setMutableProps((prev) => {
         const current = prev.propsById[propId]?.stateTag;
         const nextTag = current === onTag ? offTag : onTag;
@@ -927,6 +954,94 @@ export function App() {
     });
   }, [hud, activeSpace, weather]);
 
+  useEffect(() => {
+    syncOrionAudioBusState(audioMuted, busVolumes.master, busVolumes.os_ui);
+  }, [audioMuted, busVolumes.master, busVolumes.os_ui]);
+
+  // Detect notable cash windfall (>= $25.00 gain) and trigger celebratory payday soundtrack
+  useEffect(() => {
+    if (!hud) return;
+    const prev = prevCashCentsRef.current;
+    prevCashCentsRef.current = hud.cashCents;
+    if (prev !== null && hud.cashCents - prev >= 2500) {
+      audioRef.current?.playCue("cue_payday_chime", "sfx");
+      setPaydayBoostActive(true);
+      if (paydayTimerRef.current !== null) {
+        window.clearTimeout(paydayTimerRef.current);
+      }
+      paydayTimerRef.current = window.setTimeout(() => {
+        setPaydayBoostActive(false);
+        paydayTimerRef.current = null;
+      }, 60_000);
+    }
+  }, [hud?.cashCents]);
+
+  useEffect(() => {
+    return () => {
+      if (paydayTimerRef.current !== null) {
+        window.clearTimeout(paydayTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Reactive Adaptive Music Director: crossfades seamlessly across mood, weather, time, events & RetroAmp
+  useEffect(() => {
+    const engine = audioRef.current;
+    if (!engine) return;
+    const dialogue = hud?.narrative.activeDialogue ?? null;
+    const isRomanceDialogue = Boolean(
+      (dialogue && (dialogue.affinity >= 55 || dialogue.trust >= 55)) ||
+        (activeStorylet &&
+          /heart|romance|close|confess|date|warmth|stargaz/i.test(
+            `${activeStorylet.knotId} ${activeStorylet.title}`,
+          )),
+    );
+    const isSolitudeMoment = Boolean(
+      windowGazeActive ||
+        (visibleRoomNpcs.length === 0 &&
+          (activeView?.viewId === "view_home_hallway" ||
+            activeView?.viewId === "view_neighborhood_bus_stop")),
+    );
+    const decision = engine.syncAdaptiveMusic({
+      screen,
+      placeId: activePlace?.placeId ?? null,
+      spaceId: activeSpace?.spaceId ?? null,
+      viewId: activeView?.viewId ?? null,
+      hour: screen === "title" ? 19 : (hud?.clock.hour ?? 8),
+      weatherCondition: screen === "title" ? "light_rain" : weather.condition,
+      precipitationIntensity:
+        screen === "title" ? 0.35 : weather.precipitationIntensity,
+      isDialogueOpen: Boolean(dialogue || activeStorylet || prologueIndex !== null),
+      isRomanceDialogue,
+      isPaydayBoostActive: paydayBoostActive,
+      isSolitudeMoment,
+      isDesktopOpen: isDesktopVisible,
+      isByteShopOpen: byteShopOpen,
+      retroAmpTrackId: isDesktopVisible ? retroAmpTrackId : null,
+    });
+    setNowPlaying({
+      title: decision.track.title,
+      mood: decision.track.moodLabel,
+    });
+  }, [
+    screen,
+    activePlace?.placeId,
+    activeSpace?.spaceId,
+    activeView?.viewId,
+    hud?.clock.hour,
+    hud?.narrative.activeDialogue,
+    weather.condition,
+    weather.precipitationIntensity,
+    activeStorylet,
+    prologueIndex,
+    paydayBoostActive,
+    windowGazeActive,
+    visibleRoomNpcs.length,
+    isDesktopVisible,
+    byteShopOpen,
+    retroAmpTrackId,
+  ]);
+
   const titlePlaceFallback = useMemo(
     () => WORLD_REGISTRY.getPlace("place_home") ?? null,
     [],
@@ -1058,7 +1173,10 @@ export function App() {
         return;
       }
 
-      audioRef.current?.playCue("cue_hotspot_click", "sfx");
+      audioRef.current?.playCue(
+        route.mode === "bus" ? "cue_bus_chime" : "cue_footstep_transition",
+        "sfx",
+      );
       setActiveDrawer(null);
       setOpenHotspotId(null);
       setDesktopOpen(false);
@@ -1520,6 +1638,12 @@ export function App() {
       audioRef.current?.setMuted(next);
       return next;
     });
+  };
+
+  const handleBusVolumeChange = (bus: SpatialAudioBus, value: number): void => {
+    const clamped = Math.max(0, Math.min(1, value));
+    setBusVolumes((prev) => ({ ...prev, [bus]: clamped }));
+    audioRef.current?.setBusVolume(bus, clamped);
   };
 
   const toggleDrawer = (drawer: HudDrawerKey): void => {
@@ -3083,6 +3207,7 @@ export function App() {
                 <OrionDesktopShell
                   os={activeOs}
                   onHddActivityChange={setCrtHddBusy}
+                  onRetroAmpTrackChange={setRetroAmpTrackId}
                   pulse={pulseRuntime}
                   internetState={internetWorld}
                   mailboxState={hallwayMailbox}
@@ -4496,6 +4621,58 @@ export function App() {
                       <strong>Audio</strong>
                       <span>{audioMuted ? "Muted" : "Active"}</span>
                     </button>
+                  </div>
+                </div>
+
+                <div className="vn-modal-section">
+                  <h3>Soundtrack &amp; Mixer</h3>
+                  {nowPlaying && (
+                    <div className="vn-now-playing">
+                      <div>
+                        <strong className="vn-now-playing__title">
+                          {nowPlaying.title}
+                        </strong>
+                        <span className="vn-now-playing__mood">
+                          {nowPlaying.mood}
+                        </span>
+                      </div>
+                      <span className="vn-now-playing__mood">
+                        {audioMuted ? "Muted" : "Playing"}
+                      </span>
+                    </div>
+                  )}
+                  <div className="vn-audio-mixer">
+                    {(
+                      [
+                        { bus: "master", label: "Master" },
+                        { bus: "music", label: "Music" },
+                        { bus: "ambience", label: "Ambience" },
+                        { bus: "sfx", label: "SFX" },
+                        { bus: "os_ui", label: "Orion OS" },
+                      ] as const
+                    ).map(({ bus, label }) => {
+                      const pct = Math.round(busVolumes[bus] * 100);
+                      return (
+                        <label key={bus} className="vn-audio-slider-row">
+                          <span>{label}</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={pct}
+                            disabled={audioMuted && bus !== "master"}
+                            onChange={(event) =>
+                              handleBusVolumeChange(
+                                bus,
+                                Number(event.target.value) / 100,
+                              )
+                            }
+                          />
+                          <output>{`${pct}%`}</output>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
 

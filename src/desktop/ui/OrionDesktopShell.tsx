@@ -149,6 +149,7 @@ export interface OrionDesktopShellProps {
   readonly onPulsePostRoomChoice: (roomId: string, choiceId: string) => void;
   readonly onDismissPulseToast: () => void;
   readonly onHddActivityChange?: (busy: boolean) => void;
+  readonly onRetroAmpTrackChange?: (trackId: string | null) => void;
   readonly onlineWorkHandlers?: OnlineWorkHandlers;
 }
 
@@ -257,6 +258,7 @@ export function OrionDesktopShell({
   onPulsePostRoomChoice,
   onDismissPulseToast,
   onHddActivityChange,
+  onRetroAmpTrackChange,
   onlineWorkHandlers,
 }: OrionDesktopShellProps) {
   const [bootStage, setBootStage] = useState<"off" | "post" | "ready">(
@@ -1153,7 +1155,7 @@ Loading ${osProfile.displayName} Kernel ..... ${bootProgressPct}%`}</pre>
           />
         );
       case "app_retroamp":
-        return <RetroAmpApp os={os} initialTrackId={retroTrackId} />;
+        return <RetroAmpApp os={os} initialTrackId={retroTrackId} onPlaybackChange={onRetroAmpTrackChange} />;
       case "app_photobox":
         return <PhotoBoxApp os={os} initialImageId={photoImageId} />;
       case "app_zipmate":

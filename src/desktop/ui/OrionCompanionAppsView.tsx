@@ -137,9 +137,10 @@ export function FlashFetchApp({
 export interface RetroAmpAppProps {
   readonly os: OrionOsState;
   readonly initialTrackId?: string | null;
+  readonly onPlaybackChange?: (trackId: string | null) => void;
 }
 
-export function RetroAmpApp({ os, initialTrackId }: RetroAmpAppProps) {
+export function RetroAmpApp({ os, initialTrackId, onPlaybackChange }: RetroAmpAppProps) {
   const availableTrackIds = new Set(
     os.vfs
       .filter((n) => !n.trashed && n.kind === "audio" && n.trackId)
@@ -164,17 +165,28 @@ export function RetroAmpApp({ os, initialTrackId }: RetroAmpAppProps) {
   const currentTrack = fallbackList[safeIndex];
 
   useEffect(() => {
+    if (onPlaybackChange) {
+      onPlaybackChange(playing && os.soundEnabled ? currentTrack.trackId : null);
+    }
     if (!playing) return;
     const msPerStep = Math.max(220, Math.round(60000 / currentTrack.bpm / 2));
     const timer = window.setInterval(() => {
       setStep((prev) => {
         const next = prev + 1;
-        playRetroAmpStep(currentTrack, next, os.soundEnabled);
+        if (!onPlaybackChange) {
+          playRetroAmpStep(currentTrack, next, os.soundEnabled);
+        }
         return next;
       });
     }, msPerStep);
     return () => window.clearInterval(timer);
-  }, [playing, currentTrack, os.soundEnabled]);
+  }, [playing, currentTrack, os.soundEnabled, onPlaybackChange]);
+
+  useEffect(() => {
+    return () => {
+      onPlaybackChange?.(null);
+    };
+  }, [onPlaybackChange]);
 
   const elapsedSec = Math.floor(step * 0.35) % 180;
   const elapsedLabel = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(
