@@ -17,10 +17,12 @@ import {
 import {
   applyPortraitPbrToCanvas,
   getActivePortraitPbrConfig,
+  type ExtractedPortraitPbrMaps,
   type PortraitPbrConfig,
 } from "../shaders/portraitPbrMaterial";
 import type { TimeOfDayPhase } from "../vn/VnSceneArt";
-import { resolveBespokeAssetUrl } from "./bespokeAssetCatalog";
+import { resolveBespokeAssetUrl, resolveLegacyBespokeAssetUrl } from "./bespokeAssetCatalog";
+import { resolvePrebakedPbrUrls } from "./pbrPortraitManifest";
 import {
   drawBakedSpritesheetFrame,
   drawLiveChromaVideoFrame,
@@ -38,6 +40,42 @@ const BESPOKE_LOADING = new Set<string>();
 
 let sharedStageCanvas: HTMLCanvasElement | null = null;
 let sharedStageCtx: CanvasRenderingContext2D | null = null;
+let sharedNormalCanvas: HTMLCanvasElement | null = null;
+let sharedNormalCtx: CanvasRenderingContext2D | null = null;
+let sharedOrmCanvas: HTMLCanvasElement | null = null;
+let sharedOrmCtx: CanvasRenderingContext2D | null = null;
+
+function getOffscreenPbrBuffers(
+  width: number,
+  height: number,
+): {
+  normalCtx: CanvasRenderingContext2D;
+  ormCtx: CanvasRenderingContext2D;
+} | null {
+  if (typeof document === "undefined") return null;
+  if (!sharedNormalCanvas) {
+    sharedNormalCanvas = document.createElement("canvas");
+    sharedNormalCtx = sharedNormalCanvas.getContext("2d");
+  }
+  if (!sharedOrmCanvas) {
+    sharedOrmCanvas = document.createElement("canvas");
+    sharedOrmCtx = sharedOrmCanvas.getContext("2d");
+  }
+  if (!sharedNormalCanvas || !sharedNormalCtx || !sharedOrmCanvas || !sharedOrmCtx) {
+    return null;
+  }
+  if (sharedNormalCanvas.width !== width || sharedNormalCanvas.height !== height) {
+    sharedNormalCanvas.width = width;
+    sharedNormalCanvas.height = height;
+  }
+  if (sharedOrmCanvas.width !== width || sharedOrmCanvas.height !== height) {
+    sharedOrmCanvas.width = width;
+    sharedOrmCanvas.height = height;
+  }
+  sharedNormalCtx.clearRect(0, 0, width, height);
+  sharedOrmCtx.clearRect(0, 0, width, height);
+  return { normalCtx: sharedNormalCtx, ormCtx: sharedOrmCtx };
+}
 
 function getOffscreenBuffer(
   width: number,
@@ -73,9 +111,27 @@ export function getBespokeImageOrLoad(keyOrDataUrl: string | null): HTMLImageEle
       BESPOKE_LOADING.delete(url);
     };
     img.onerror = () => {
+      const legacyUrl = resolveLegacyBespokeAssetUrl(keyOrDataUrl);
+      if (legacyUrl && legacyUrl !== url && img.src !== legacyUrl) {
+        img.src = legacyUrl;
+        return;
+      }
       BESPOKE_LOADING.delete(url);
     };
     img.src = url;
+  }
+  return null;
+}
+
+export function getPrebakedPbrImagesOrLoad(
+  keyOrDataUrl: string | null,
+): { normalImg: HTMLImageElement; ormImg: HTMLImageElement } | null {
+  const pbr = resolvePrebakedPbrUrls(keyOrDataUrl);
+  if (!pbr) return null;
+  const normalImg = getBespokeImageOrLoad(pbr.normalUrl);
+  const ormImg = getBespokeImageOrLoad(pbr.ormUrl);
+  if (normalImg && ormImg) {
+    return { normalImg, ormImg };
   }
   return null;
 }
@@ -88,12 +144,14 @@ export function preloadCharacterBespokeSheet(
   for (const assetKey of Object.values(sheet.frameMap)) {
     if (assetKey) {
       getBespokeImageOrLoad(assetKey);
+      getPrebakedPbrImagesOrLoad(assetKey);
     }
   }
   if (sheet.wetFrameMap) {
     for (const wetAssetKey of Object.values(sheet.wetFrameMap)) {
       if (wetAssetKey) {
         getBespokeImageOrLoad(wetAssetKey);
+        getPrebakedPbrImagesOrLoad(wetAssetKey);
       }
     }
   }
@@ -556,7 +614,38 @@ export function renderBespokeCharacterPortrait(
         ? { ...basePbr, wetness: 0.45 }
         : basePbr;
     if (effectivePbr.enabled) {
-      applyPortraitPbrToCanvas(buffer.canvas, effectivePbr, buffer.canvas);
+      let precomputedMaps: ExtractedPortraitPbrMaps | undefined;
+      if (!drewAnimated) {
+        const prebakedKey = activeImg ? targetKey : runtime.previousKey;
+        const pbrImgs = getPrebakedPbrImagesOrLoad(prebakedKey);
+        const pbrBufs = pbrImgs ? getOffscreenPbrBuffers(width, height) : null;
+        if (pbrImgs && pbrBufs) {
+          for (const [mCtx, mImg] of [
+            [pbrBufs.normalCtx, pbrImgs.normalImg],
+            [pbrBufs.ormCtx, pbrImgs.ormImg],
+          ] as const) {
+            mCtx.save();
+            mCtx.translate(pivotX, pivotY);
+            mCtx.rotate(sway.angleRad);
+            mCtx.scale(breathScaleX, breathScaleY);
+            mCtx.translate(-pivotX, -pivotY);
+            mCtx.drawImage(mImg, drawX, drawY, targetW, targetH);
+            mCtx.restore();
+          }
+          precomputedMaps = {
+            width,
+            height,
+            normalRgba: pbrBufs.normalCtx.getImageData(0, 0, width, height).data,
+            ormRgba: pbrBufs.ormCtx.getImageData(0, 0, width, height).data,
+          };
+        }
+      }
+      applyPortraitPbrToCanvas(
+        buffer.canvas,
+        effectivePbr,
+        buffer.canvas,
+        precomputedMaps,
+      );
     }
     const activePainterly = painterlyConfig ?? getActivePainterlyUnifierConfig();
     if (activePainterly.enabled && activePainterly.strength > 0.001) {
