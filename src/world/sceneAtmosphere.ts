@@ -681,6 +681,28 @@ export const SCENE_ATMOSPHERE_PROFILES: Readonly<
     foregroundProps: [],
   },
 
+  view_neighborhood_internet_cafe: {
+    viewId: "view_neighborhood_internet_cafe",
+    indoor: true,
+    baseWindStrength: 0.25,
+    glassDropScale: 1.05,
+    foliageZones: [],
+    glassPanes: [
+      {
+        u0: 0.02,
+        u1: 0.2,
+        v0: 0.16,
+        v1: 0.76,
+        feather: 0.01,
+        excludeDarkMullions: true,
+        dropScale: 1.05,
+      },
+    ],
+    wetGroundZones: [],
+    lamps: [],
+    foregroundProps: [],
+  },
+
   view_starlight_cafe: {
     viewId: "view_starlight_cafe",
     indoor: true,
@@ -1011,7 +1033,9 @@ export function resolveSceneAtmosphereProfile(
         ? "view_school_classroom"
         : viewId === "focus_school_library_pc"
           ? "view_school_library"
-          : viewId;
+          : viewId === "focus_internet_cafe_pc"
+            ? "view_neighborhood_internet_cafe"
+            : viewId;
 
   return (
     SCENE_ATMOSPHERE_PROFILES[mappedId] ??

@@ -39,6 +39,18 @@ export const INITIAL_WORLD_ASSET_HINTS: readonly WorldAssetHint[] = [
     accentHex: "#2f5951",
   },
   {
+    assetId: "backdrop_neighborhood_internet_cafe",
+    kind: "backdrop",
+    label: "NetPulse Internet Café",
+    accentHex: "#243a4d",
+  },
+  {
+    assetId: "backdrop_internet_cafe_pc_focus",
+    kind: "backdrop",
+    label: "NetPulse — Public Booth #4",
+    accentHex: "#1c2d4a",
+  },
+  {
     assetId: "backdrop_neighborhood_bus_stop",
     kind: "backdrop",
     label: "Alder Ave. — Transit Stop",
@@ -252,6 +264,11 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
           indoor: true,
         },
         {
+          spaceId: "space_neighborhood_internet_cafe",
+          label: "NetPulse Internet Café",
+          indoor: true,
+        },
+        {
           spaceId: "space_neighborhood_bus_stop",
           label: "Alder Ave. Transit Stop",
           indoor: false,
@@ -345,6 +362,13 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
               cursorHint: "travel",
               target: { kind: "view", viewId: "view_neighborhood_corner_mart" },
             },
+            {
+              hotspotId: "hotspot_street_to_internet_cafe",
+              label: "Enter NetPulse Internet Café",
+              bounds: { x: 0.42, y: 0.2, width: 0.2, height: 0.2 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_neighborhood_internet_cafe" },
+            },
           ],
         },
         {
@@ -379,8 +403,56 @@ export const INITIAL_WORLD_CATALOG: WorldCatalog = {
             },
           ],
         },
+        {
+          viewId: "view_neighborhood_internet_cafe",
+          spaceId: "space_neighborhood_internet_cafe",
+          label: "NetPulse Internet Café",
+          backdropAssetId: "backdrop_neighborhood_internet_cafe",
+          supportedModes: ["2d_vn", "2_5d"],
+          anchors: [
+            {
+              anchorId: "anchor_internet_cafe_booth",
+              label: "Public Booth #4",
+              role: "character_slot",
+              x: 0.52,
+              y: 0.66,
+            },
+          ],
+          stations: [
+            {
+              stationId: "station_internet_cafe_pc",
+              label: "NetPulse Public Booth #4",
+              kind: "computer_terminal",
+              focusTargetId: "focus_internet_cafe_pc",
+            },
+          ],
+          hotspots: [
+            {
+              hotspotId: "hotspot_internet_cafe_to_street",
+              label: "Exit to Alder Ave.",
+              bounds: { x: 0.04, y: 0.34, width: 0.16, height: 0.5 },
+              cursorHint: "travel",
+              target: { kind: "view", viewId: "view_neighborhood_street" },
+            },
+            {
+              hotspotId: "hotspot_internet_cafe_to_pc",
+              label: "Sit at Public Booth #4",
+              bounds: { x: 0.62, y: 0.42, width: 0.24, height: 0.34 },
+              cursorHint: "inspect",
+              target: { kind: "focus", focusId: "focus_internet_cafe_pc" },
+            },
+          ],
+        },
       ],
-      focusTargets: [],
+      focusTargets: [
+        {
+          focusId: "focus_internet_cafe_pc",
+          label: "NetPulse Public Booth #4",
+          backdropAssetId: "backdrop_internet_cafe_pc_focus",
+          parentViewId: "view_neighborhood_internet_cafe",
+          stationId: "station_internet_cafe_pc",
+        },
+      ],
     },
     {
       placeId: "place_starlight_cafe",
