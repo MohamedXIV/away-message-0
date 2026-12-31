@@ -6,6 +6,11 @@ import {
 } from "../src/characters/bespokeSpritesheetDefaults";
 import type { CharacterSpriteSheetConfig } from "../src/characters/contracts";
 import {
+  DEFAULT_SURFACE_MATERIAL_CONFIG,
+  applyPortraitPbrPresetToMaterial,
+  extractPortraitPbrConfigFromMaterial,
+} from "../src/presentation/phaser/layeredMaterialPipeline";
+import {
   DEFAULT_PORTRAIT_PBR_CONFIG,
   applyPortraitPbrToImageData,
   extractPortraitPbrMaps,
@@ -138,6 +143,34 @@ export const tests = [
       assert.equal(updated.wetness, 0.42);
       assert.equal(getActivePortraitPbrConfig().wetness, 0.42);
       setActivePortraitPbrConfig(prev);
+    },
+  },
+  {
+    name: "applyPortraitPbrPresetToMaterial and extractPortraitPbrConfigFromMaterial map GraphicsSettingsPanel presets accurately",
+    run: () => {
+      const rainyMaterial = applyPortraitPbrPresetToMaterial(
+        DEFAULT_SURFACE_MATERIAL_CONFIG,
+        "rainy_alderbrook",
+      );
+      const rainyPbr = extractPortraitPbrConfigFromMaterial(rainyMaterial);
+      assert.equal(rainyPbr.enabled, true);
+      assert.ok(rainyPbr.wetness > 0.4);
+      assert.ok(rainyPbr.normalDepth > 1.2);
+
+      const neonMaterial = applyPortraitPbrPresetToMaterial(
+        DEFAULT_SURFACE_MATERIAL_CONFIG,
+        "neon_dusk",
+      );
+      const neonPbr = extractPortraitPbrConfigFromMaterial(neonMaterial);
+      assert.ok(neonPbr.emissiveRimStrength > 0.5);
+
+      const offMaterial = applyPortraitPbrPresetToMaterial(
+        rainyMaterial,
+        "off",
+      );
+      const offPbr = extractPortraitPbrConfigFromMaterial(offMaterial);
+      assert.equal(offPbr.enabled, false);
+      assert.equal(offPbr.wetness, 0);
     },
   },
 ];

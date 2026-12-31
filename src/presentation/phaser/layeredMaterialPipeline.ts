@@ -9,6 +9,10 @@ import {
   type PainterlyUnifierConfig,
   type PainterlyUnifierPresetId,
 } from "../shaders/painterlyUnifierShader";
+import {
+  DEFAULT_PORTRAIT_PBR_CONFIG,
+  type PortraitPbrConfig,
+} from "../shaders/portraitPbrMaterial";
 
 /**
  * Configurable 2D PBR-Lite material & multi-layer diorama channels supported across
@@ -60,7 +64,19 @@ export interface SurfaceMaterialConfig {
   readonly painterlyEdgePreservation: number;
   readonly painterlyCanvasGrain: number;
   readonly painterlyColorHarmony: number;
+  readonly enablePortraitPbr: boolean;
+  readonly portraitPbrNormalDepth: number;
+  readonly portraitPbrAoStrength: number;
+  readonly portraitPbrSpecularStrength: number;
+  readonly portraitPbrWetness: number;
+  readonly portraitPbrEmissiveRimStrength: number;
 }
+
+export type PortraitPbrPresetId =
+  | "off"
+  | "dry_studio"
+  | "rainy_alderbrook"
+  | "neon_dusk";
 
 export const DEFAULT_SURFACE_MATERIAL_CONFIG: SurfaceMaterialConfig = {
   normalStrength: 1.0,
@@ -108,6 +124,13 @@ export const DEFAULT_SURFACE_MATERIAL_CONFIG: SurfaceMaterialConfig = {
   painterlyEdgePreservation: DEFAULT_PAINTERLY_UNIFIER_CONFIG.edgePreservation,
   painterlyCanvasGrain: DEFAULT_PAINTERLY_UNIFIER_CONFIG.canvasGrain,
   painterlyColorHarmony: DEFAULT_PAINTERLY_UNIFIER_CONFIG.colorHarmony,
+  enablePortraitPbr: DEFAULT_PORTRAIT_PBR_CONFIG.enabled,
+  portraitPbrNormalDepth: DEFAULT_PORTRAIT_PBR_CONFIG.normalDepth,
+  portraitPbrAoStrength: DEFAULT_PORTRAIT_PBR_CONFIG.aoStrength,
+  portraitPbrSpecularStrength: DEFAULT_PORTRAIT_PBR_CONFIG.specularStrength,
+  portraitPbrWetness: DEFAULT_PORTRAIT_PBR_CONFIG.wetness,
+  portraitPbrEmissiveRimStrength:
+    DEFAULT_PORTRAIT_PBR_CONFIG.emissiveRimStrength,
 };
 
 export function extractPainterlyConfigFromMaterial(
@@ -137,6 +160,64 @@ export function applyPainterlyPresetToMaterial(
     painterlyCanvasGrain: preset.canvasGrain,
     painterlyColorHarmony: preset.colorHarmony,
   };
+}
+
+export function extractPortraitPbrConfigFromMaterial(
+  config: SurfaceMaterialConfig,
+): PortraitPbrConfig {
+  return {
+    ...DEFAULT_PORTRAIT_PBR_CONFIG,
+    enabled: config.enablePortraitPbr,
+    normalDepth: config.portraitPbrNormalDepth,
+    aoStrength: config.portraitPbrAoStrength,
+    specularStrength: config.portraitPbrSpecularStrength,
+    wetness: config.portraitPbrWetness,
+    emissiveRimStrength: config.portraitPbrEmissiveRimStrength,
+  };
+}
+
+export function applyPortraitPbrPresetToMaterial(
+  config: SurfaceMaterialConfig,
+  presetId: PortraitPbrPresetId,
+): SurfaceMaterialConfig {
+  switch (presetId) {
+    case "off":
+      return {
+        ...config,
+        enablePortraitPbr: false,
+        portraitPbrWetness: 0,
+      };
+    case "dry_studio":
+      return {
+        ...config,
+        enablePortraitPbr: true,
+        portraitPbrNormalDepth: 1.15,
+        portraitPbrAoStrength: 0.45,
+        portraitPbrSpecularStrength: 0.4,
+        portraitPbrWetness: 0.0,
+        portraitPbrEmissiveRimStrength: 0.18,
+      };
+    case "rainy_alderbrook":
+      return {
+        ...config,
+        enablePortraitPbr: true,
+        portraitPbrNormalDepth: 1.35,
+        portraitPbrAoStrength: 0.54,
+        portraitPbrSpecularStrength: 0.55,
+        portraitPbrWetness: 0.52,
+        portraitPbrEmissiveRimStrength: 0.3,
+      };
+    case "neon_dusk":
+      return {
+        ...config,
+        enablePortraitPbr: true,
+        portraitPbrNormalDepth: 1.45,
+        portraitPbrAoStrength: 0.6,
+        portraitPbrSpecularStrength: 0.62,
+        portraitPbrWetness: 0.32,
+        portraitPbrEmissiveRimStrength: 0.58,
+      };
+  }
 }
 
 export type StageTimePreviewPreset =

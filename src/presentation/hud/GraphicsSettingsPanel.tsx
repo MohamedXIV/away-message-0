@@ -2,7 +2,10 @@ import {
   DEFAULT_STAGE_PREVIEW_CONFIG,
   DEFAULT_SURFACE_MATERIAL_CONFIG,
   applyPainterlyPresetToMaterial,
+  applyPortraitPbrPresetToMaterial,
   extractPainterlyConfigFromMaterial,
+  extractPortraitPbrConfigFromMaterial,
+  type PortraitPbrPresetId,
   type StageAtmospherePreviewConfig,
   type StageTimePreviewPreset,
   type StageWeatherPreviewPreset,
@@ -12,6 +15,7 @@ import {
   setActivePainterlyUnifierConfig,
   type PainterlyUnifierPresetId,
 } from "../shaders/painterlyUnifierShader";
+import { setActivePortraitPbrConfig } from "../shaders/portraitPbrMaterial";
 
 export interface GraphicsSettingsPanelProps {
   readonly materialConfig: SurfaceMaterialConfig;
@@ -62,6 +66,7 @@ const LIGHTING_TOGGLES: readonly ToggleItem[] = [
 ];
 
 const SHADER_TOGGLES: readonly ToggleItem[] = [
+  { key: "enablePortraitPbr", label: "Portrait PBR (Normal/ORM)" },
   { key: "enablePainterlyUnifier", label: "Painterly Style Unifier" },
   { key: "enableFoliageSway", label: "Tree Wind Sway" },
   { key: "enableWindowRainGlass", label: "Rain-on-Glass Refraction" },
@@ -79,6 +84,16 @@ const PAINTERLY_PRESETS: readonly {
   { id: "subtle_studio", label: "Subtle Studio" },
   { id: "soft_painterly", label: "Soft Painterly" },
   { id: "storybook_gouache", label: "Storybook Gouache" },
+];
+
+const PORTRAIT_PBR_PRESETS: readonly {
+  readonly id: PortraitPbrPresetId;
+  readonly label: string;
+}[] = [
+  { id: "off", label: "Off" },
+  { id: "dry_studio", label: "Dry Studio" },
+  { id: "rainy_alderbrook", label: "Rainy Alderbrook" },
+  { id: "neon_dusk", label: "Neon Dusk" },
 ];
 
 const TIME_PRESETS: readonly {
@@ -110,6 +125,7 @@ export function GraphicsSettingsPanel({
 }: GraphicsSettingsPanelProps) {
   const applyMaterialUpdate = (next: SurfaceMaterialConfig): void => {
     setActivePainterlyUnifierConfig(extractPainterlyConfigFromMaterial(next));
+    setActivePortraitPbrConfig(extractPortraitPbrConfigFromMaterial(next));
     onChangeMaterial(next);
   };
 
@@ -334,6 +350,133 @@ export function GraphicsSettingsPanel({
                 applyMaterialUpdate({
                   ...materialConfig,
                   painterlyColorHarmony: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Still-Portrait PBR (Normal + Packed ORM + Dynamic Wetness + Emissive Rim) */}
+      <div className="vn-modal-section">
+        <h3>Character Portrait PBR &amp; Wetness (Normal / ORM)</h3>
+        <div className="vn-preset-row">
+          {PORTRAIT_PBR_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="vn-preset-btn"
+              onClick={() =>
+                applyMaterialUpdate(
+                  applyPortraitPbrPresetToMaterial(materialConfig, preset.id),
+                )
+              }
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <div className="vn-slider-list">
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Normal Relief</strong>
+              <span>{`${Math.round(materialConfig.portraitPbrNormalDepth * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={2.5}
+              step={0.05}
+              value={materialConfig.portraitPbrNormalDepth}
+              onChange={(e) =>
+                applyMaterialUpdate({
+                  ...materialConfig,
+                  enablePortraitPbr: true,
+                  portraitPbrNormalDepth: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Cavity AO (ORM-R)</strong>
+              <span>{`${Math.round(materialConfig.portraitPbrAoStrength * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.portraitPbrAoStrength}
+              onChange={(e) =>
+                applyMaterialUpdate({
+                  ...materialConfig,
+                  enablePortraitPbr: true,
+                  portraitPbrAoStrength: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Specular Sheen (ORM-G)</strong>
+              <span>{`${Math.round(materialConfig.portraitPbrSpecularStrength * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.portraitPbrSpecularStrength}
+              onChange={(e) =>
+                applyMaterialUpdate({
+                  ...materialConfig,
+                  enablePortraitPbr: true,
+                  portraitPbrSpecularStrength: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Dynamic Wetness Sheen</strong>
+              <span>{`${Math.round(materialConfig.portraitPbrWetness * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.portraitPbrWetness}
+              onChange={(e) =>
+                applyMaterialUpdate({
+                  ...materialConfig,
+                  enablePortraitPbr: true,
+                  portraitPbrWetness: Number(e.target.value),
+                })
+              }
+            />
+          </label>
+
+          <label className="vn-slider-row">
+            <span className="vn-slider-row__meta">
+              <strong>Emissive Rim Light</strong>
+              <span>{`${Math.round(materialConfig.portraitPbrEmissiveRimStrength * 100)}%`}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={materialConfig.portraitPbrEmissiveRimStrength}
+              onChange={(e) =>
+                applyMaterialUpdate({
+                  ...materialConfig,
+                  enablePortraitPbr: true,
+                  portraitPbrEmissiveRimStrength: Number(e.target.value),
                 })
               }
             />
