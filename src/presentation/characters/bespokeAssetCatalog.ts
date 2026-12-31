@@ -62,6 +62,7 @@ import noraCinemaNeutral from "../../assets/images/nora_cinema_neutral_rgba.png"
 import noraCinemaShy from "../../assets/images/nora_cinema_shy_rgba.png";
 import noraCinemaSmile from "../../assets/images/nora_cinema_smile_rgba.png";
 import samCinemaPlate from "../../assets/images/sam_cinema_portrait_rgba.png";
+import { PBR_ALBEDO_URLS } from "./pbrPortraitManifest";
 
 export interface BespokeAssetOption {
   readonly key: string;
@@ -70,7 +71,7 @@ export interface BespokeAssetOption {
   readonly url: string;
 }
 
-export const BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
+export const LEGACY_BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
   // Nora (8 expressions)
   nora_neutral: noraNeutral,
   nora_smile: noraSmile,
@@ -136,6 +137,12 @@ export const BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
   plate_sam_default: samCinemaPlate,
 };
 
+export const BESPOKE_ASSET_URLS: Readonly<Record<string, string>> = {
+  ...LEGACY_BESPOKE_ASSET_URLS,
+  // Pre-baked 800x1200 WebP PBR albedo portraits for all 11 cast members (146 portraits)
+  ...PBR_ALBEDO_URLS,
+};
+
 export const BESPOKE_ASSET_OPTIONS: readonly BespokeAssetOption[] = Object.entries(
   BESPOKE_ASSET_URLS,
 ).map(([key, url]) => {
@@ -161,9 +168,14 @@ const CHARACTER_PREFIX_BY_ID: Readonly<Record<string, string>> = {
   char_protagonist: "protagonist",
 };
 
+export function resolveLegacyBespokeAssetUrl(keyOrDataUrl: string | null): string | null {
+  if (!keyOrDataUrl) return null;
+  return LEGACY_BESPOKE_ASSET_URLS[keyOrDataUrl] ?? null;
+}
+
 export function resolveBespokeAssetUrl(keyOrDataUrl: string | null): string | null {
   if (!keyOrDataUrl) return null;
-  if (keyOrDataUrl.startsWith("data:") || keyOrDataUrl.startsWith("blob:") || keyOrDataUrl.startsWith("http")) {
+  if (keyOrDataUrl.startsWith("data:") || keyOrDataUrl.startsWith("blob:") || keyOrDataUrl.startsWith("http") || keyOrDataUrl.startsWith("/")) {
     return keyOrDataUrl;
   }
   return BESPOKE_ASSET_URLS[keyOrDataUrl] ?? null;

@@ -347,6 +347,7 @@ export function applyPortraitPbrToCanvas(
   sourceCanvas: HTMLCanvasElement,
   config: PortraitPbrConfig,
   targetCanvas: HTMLCanvasElement = sourceCanvas,
+  precomputedMaps?: ExtractedPortraitPbrMaps,
 ): boolean {
   if (!config.enabled) return false;
   const srcCtx = sourceCanvas.getContext("2d");
@@ -358,7 +359,13 @@ export function applyPortraitPbrToCanvas(
   if (width <= 0 || height <= 0) return false;
 
   const imageData = srcCtx.getImageData(0, 0, width, height);
-  const lit = applyPortraitPbrToImageData(imageData.data, width, height, config);
+  const lit = applyPortraitPbrToImageData(
+    imageData.data,
+    width,
+    height,
+    config,
+    precomputedMaps,
+  );
   const outImageData = dstCtx.createImageData(width, height);
   outImageData.data.set(lit);
   dstCtx.putImageData(outImageData, 0, 0);
