@@ -1,3 +1,12 @@
+import {
+  createInitialAlderBankState,
+  type AlderBankState,
+} from "./alderBank2005";
+import {
+  createInitialOnlineWorkState,
+  type OnlineWorkState,
+} from "./onlineWork2005";
+
 export interface FindItSearchEntry {
   readonly entryId: string;
   readonly url: string;
@@ -111,6 +120,8 @@ export interface InternetWorldState {
   >;
   readonly completedGigIds: readonly string[];
   readonly goldNet: GoldNetState;
+  readonly onlineWork: OnlineWorkState;
+  readonly alderBank: AlderBankState;
   readonly discoveredHandles: readonly string[];
   readonly visitedUrls: readonly string[];
 }
@@ -216,11 +227,38 @@ export const FINDIT_SEARCH_INDEX: readonly FindItSearchEntry[] = [
   {
     entryId: "idx_bidbay",
     url: "bidbay.local",
-    title: "BidBay Alderbrook — Used PC Parts & Local Classifieds",
+    title: "BidBay Alderbrook — Used PC Parts, Thrift CDs & Local Auctions",
     siteLabel: "bidbay.local",
     dateLabel: "Live Listings",
-    snippet: "Save cash on tested secondhand DDR sticks, 40 GB IDE drives, Trinitron CRTs, and used Orion 6.0 discs via local parcel post.",
-    keywords: ["bidbay", "used", "cheap", "ram", "classifieds", "auction", "hardware", "secondhand", "bargain"],
+    snippet: "Buy & flip secondhand jazz CDs, 35mm cameras, classic PS1 games, Walkman players, and tested PC parts across Alderbrook.",
+    keywords: ["bidbay", "used", "cheap", "ram", "classifieds", "auction", "hardware", "secondhand", "bargain", "cd", "flip", "thrift"],
+  },
+  {
+    entryId: "idx_alderbank",
+    url: "alderbank.local",
+    title: "AlderBank First Savings 2005 — Student Checking, Debit Card & Wire Transfers",
+    siteLabel: "alderbank.local",
+    dateLabel: "Online Banking",
+    snippet: "Apply for your AlderBank Student Debit Card, activate by PIN, track pending direct deposits from online work, and manage ATM access.",
+    keywords: ["bank", "alderbank", "card", "debit", "atm", "money", "transfer", "payout", "checking", "pin"],
+  },
+  {
+    entryId: "idx_webcraft",
+    url: "webcraft.local",
+    title: "WebCraft Studio 2005 — MyPlace Themes & HTML Client Commissions",
+    siteLabel: "webcraft.local",
+    dateLabel: "Hiring Freelancers",
+    snippet: "Design custom MyPlace profiles and clean HTML pages for Alderbrook clubs, cafés, and local shops right from your Orion desktop.",
+    keywords: ["webcraft", "html", "myplace", "theme", "design", "freelance", "work", "online", "money", "jobs"],
+  },
+  {
+    entryId: "idx_helpdesk",
+    url: "helpdesk.local",
+    title: "Alderbrook HelpDesk — Remote PC Repair & Data Entry Tickets",
+    siteLabel: "helpdesk.local",
+    dateLabel: "Daily Tickets",
+    snippet: "Earn cash troubleshooting 56k modems, clearing browser hijackers, and auditing local shop inventory sheets.",
+    keywords: ["helpdesk", "repair", "tech", "support", "data", "entry", "freelance", "work", "online", "jobs"],
   },
   {
     entryId: "idx_myplace_hub",
@@ -796,6 +834,8 @@ export function createInitialInternetWorldState(): InternetWorldState {
       gramsOwned: 0,
       ledger: [],
     },
+    onlineWork: createInitialOnlineWorkState(),
+    alderBank: createInitialAlderBankState(),
     discoveredHandles: ["rx_radio05", "mara_notes", "rainy_sketch"],
     visitedUrls: ["findit.local"],
   };

@@ -1,18 +1,28 @@
 import { useState } from "react";
-import { Mail, Package, Sparkles, Truck, X } from "lucide-react";
+import { CreditCard, Mail, Package, Sparkles, Truck, X } from "lucide-react";
 
+import type { AlderBankState } from "../../computer/alderBank2005";
 import type { HallwayMailboxState, PhysicalLetter } from "../../computer/courierAndMailbox";
+import type { OwnedBidBayFlipItem } from "../../computer/onlineWork2005";
 
 export interface HallwayMailboxModalProps {
   readonly mailbox: HallwayMailboxState;
+  readonly alderBank?: AlderBankState;
+  readonly bidBayParcels?: readonly OwnedBidBayFlipItem[];
   readonly onCollectParcel: (parcelId: string) => void;
+  readonly onCollectBankCard?: () => void;
+  readonly onCollectBidBayParcel?: (flipId: string) => void;
   readonly onReadLetter: (letterId: string) => void;
   readonly onClose: () => void;
 }
 
 export function HallwayMailboxModal({
   mailbox,
+  alderBank,
+  bidBayParcels = [],
   onCollectParcel,
+  onCollectBankCard,
+  onCollectBidBayParcel,
   onReadLetter,
   onClose,
 }: HallwayMailboxModalProps) {
@@ -28,6 +38,13 @@ export function HallwayMailboxModal({
   const unreadLetters = mailbox.letters.filter((l) => !l.read).length;
   const selectedLetter: PhysicalLetter | null =
     mailbox.letters.find((l) => l.letterId === selectedLetterId) ?? null;
+
+  const readyBidBayParcels = bidBayParcels.filter((p) => p.status === "in_mailbox");
+  const transitBidBayParcels = bidBayParcels.filter((p) => p.status === "in_transit");
+  const bankCardReady = alderBank?.cardStatus === "in_mailbox";
+  const bankCardInTransit = alderBank?.cardStatus === "mail_in_transit";
+  const totalReadyCount =
+    uncollectedParcels.length + readyBidBayParcels.length + (bankCardReady ? 1 : 0);
 
   return (
     <div
@@ -52,8 +69,7 @@ export function HallwayMailboxModal({
               )}
             </h2>
             <small>
-              Physical courier deliveries, motel notices, shop flyers, friend notes &amp;
-              signed/anonymous letters
+              Physical courier deliveries, AlderBank card mail, BidBay thrift parcels &amp; letters
             </small>
           </div>
           <button type="button" className="ws-btn" onClick={onClose}>
@@ -74,42 +90,114 @@ export function HallwayMailboxModal({
             <h3>
               <Package size={15} />
               <span className="orion-num">
-                Parcel Rack ({uncollectedParcels.length} Ready to Collect)
+                Parcel Rack &amp; Bank Mail ({totalReadyCount} Ready to Collect)
               </span>
             </h3>
-            {uncollectedParcels.length === 0 ? (
-              <p className="ws-empty-note">No packages waiting on the rack right now.</p>
+            {totalReadyCount === 0 ? (
+              <p className="ws-empty-note">No packages or bank envelopes waiting on the rack right now.</p>
             ) : (
-              uncollectedParcels.map((parcel) => (
-                <div key={parcel.parcelId} className="ws-card">
-                  <div>
-                    <strong>{parcel.partDisplayName}</strong>
-                    <small>From: {parcel.senderLabel} · Delivered to Room 206 Rack</small>
+              <>
+                {bankCardReady && onCollectBankCard && (
+                  <div className="ws-card ws-card--bank">
+                    <div>
+                      <strong>
+                        <CreditCard size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
+                        AlderBank Sealed Security Envelope (Debit Card •••• {alderBank?.cardLast4})
+                      </strong>
+                      <small>From: AlderBank First Savings · Activate online at alderbank.local with your 4-digit PIN</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn--accent"
+                      onClick={() => {
+                        onCollectBankCard();
+                        setCollectNotice(
+                          "Collected your AlderBank Debit Card! Boot your PC and visit alderbank.local to activate it with your PIN.",
+                        );
+                      }}
+                    >
+                      Take Card Envelope
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn--accent"
-                    onClick={() => {
-                      onCollectParcel(parcel.parcelId);
-                      setCollectNotice(
-                        `Collected ${parcel.partDisplayName}! Bring it to your Room 206 Desk PC Tower Workbench to install.`,
-                      );
-                    }}
-                  >
-                    Collect Parcel
-                  </button>
-                </div>
-              ))
+                )}
+
+                {readyBidBayParcels.map((item) => (
+                  <div key={item.flipId} className="ws-card">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>BidBay Secondhand Parcel from {item.sellerLabel} · Clean &amp; photo at your Room 206 Desk Mat</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn--accent"
+                      onClick={() => {
+                        onCollectBidBayParcel?.(item.flipId);
+                        setCollectNotice(
+                          `Collected ${item.title}! Bring it to your Room 206 Desk Restoration Mat to clean, test, and photograph before reselling.`,
+                        );
+                      }}
+                    >
+                      Take to Room 206 Desk
+                    </button>
+                  </div>
+                ))}
+
+                {uncollectedParcels.map((parcel) => (
+                  <div key={parcel.parcelId} className="ws-card">
+                    <div>
+                      <strong>{parcel.partDisplayName}</strong>
+                      <small>From: {parcel.senderLabel} · Delivered to Room 206 Rack</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn--accent"
+                      onClick={() => {
+                        onCollectParcel(parcel.parcelId);
+                        setCollectNotice(
+                          `Collected ${parcel.partDisplayName}! Bring it to your Room 206 Desk PC Tower Workbench to install.`,
+                        );
+                      }}
+                    >
+                      Collect Parcel
+                    </button>
+                  </div>
+                ))}
+              </>
             )}
 
-            {activeOrders.length > 0 && (
+            {(activeOrders.length > 0 || transitBidBayParcels.length > 0 || bankCardInTransit) && (
               <>
                 <h3 className="ws-subhead">
                   <Truck size={15} />
                   <span className="orion-num">
-                    In-Transit Online Orders ({activeOrders.length})
+                    In-Transit Mail &amp; Couriers (
+                    {activeOrders.length + transitBidBayParcels.length + (bankCardInTransit ? 1 : 0)})
                   </span>
                 </h3>
+                {bankCardInTransit && (
+                  <div className="ws-slot-row">
+                    <div>
+                      <strong>AlderBank Student Debit Card Envelope</strong>
+                      <div className="ws-order-meta">
+                        <span>AlderBank Mail Room</span>
+                        <span className="ws-status-chip">Out for Delivery</span>
+                      </div>
+                    </div>
+                    <span className="orion-num">Arriving shortly (~2h)</span>
+                  </div>
+                )}
+                {transitBidBayParcels.map((item) => (
+                  <div key={item.flipId} className="ws-slot-row">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <div className="ws-order-meta">
+                        <span>BidBay Seller: {item.sellerLabel}</span>
+                        <span className="ws-status-chip">In Transit</span>
+                      </div>
+                    </div>
+                    <span className="orion-num">Cedarway Box 206</span>
+                  </div>
+                ))}
                 {activeOrders.map((ord) => (
                   <div key={ord.orderId} className="ws-slot-row">
                     <div>

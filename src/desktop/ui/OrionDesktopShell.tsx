@@ -94,7 +94,10 @@ import {
   TrashApp,
 } from "./OrionSystemAppsView";
 import { PulseMessengerView } from "./PulseMessengerView";
-import { VoyagerBrowserView } from "./VoyagerBrowserView";
+import {
+  VoyagerBrowserView,
+  type OnlineWorkHandlers,
+} from "./VoyagerBrowserView";
 import "./orionDesktop.css";
 
 interface OpenOrionWindow {
@@ -147,6 +150,7 @@ export interface OrionDesktopShellProps {
   readonly onDismissPulseToast: () => void;
   readonly onHddActivityChange?: (busy: boolean) => void;
   readonly onRetroAmpTrackChange?: (trackId: string | null) => void;
+  readonly onlineWorkHandlers?: OnlineWorkHandlers;
 }
 
 const DEFAULT_WINDOW_SPECS: Readonly<
@@ -255,6 +259,7 @@ export function OrionDesktopShell({
   onDismissPulseToast,
   onHddActivityChange,
   onRetroAmpTrackChange,
+  onlineWorkHandlers,
 }: OrionDesktopShellProps) {
   const [bootStage, setBootStage] = useState<"off" | "post" | "ready">(
     os.power === "off" ? "off" : "ready",
@@ -969,6 +974,7 @@ Loading ${osProfile.displayName} Kernel ..... ${bootProgressPct}%`}</pre>
               flashBanner(res.message);
             }}
             onSelectEmail={onSelectEmail}
+            onlineWorkHandlers={onlineWorkHandlers}
           />
         );
       case "app_pulse":

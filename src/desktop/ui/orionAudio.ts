@@ -9,7 +9,8 @@ export type OrionSfxKind =
   | "cd_spin"
   | "cash"
   | "hdd_seek"
-  | "ram_warn";
+  | "ram_warn"
+  | "confirm";
 
 export interface RetroAmpTrack {
   readonly trackId: string;
@@ -179,6 +180,10 @@ export function playOrionSfx(kind: OrionSfxKind, enabled = true): void {
     case "ram_warn":
       playTone(ctx, 311.13, 0, 0.11, "triangle", 0.06);
       playTone(ctx, 277.18, 0.12, 0.18, "triangle", 0.055);
+      break;
+    case "confirm":
+      playTone(ctx, 587.33, 0, 0.075, "triangle", 0.045);
+      playTone(ctx, 880.0, 0.07, 0.14, "sine", 0.048);
       break;
   }
 }

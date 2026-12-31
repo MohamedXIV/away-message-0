@@ -1,8 +1,18 @@
 import type { ParcelOrder, ShopStockState } from "../../activities/contracts";
 import {
+  createInitialEmploymentState,
+  type CareerTierLevel,
+  type EmploymentRecord,
+  type EmploymentState,
+} from "../../activities/employmentSystem";
+import {
   DEFAULT_STARTING_ENERGY,
   createInitialShopStock,
 } from "../../activities/initialActivityCatalog";
+import {
+  createInitialSilhouetteProgress,
+  type SilhouetteArcState,
+} from "../../activities/silhouetteTownfolk";
 import {
   createDefaultProtagonistProfile,
   validateCharacterDraft,
@@ -20,7 +30,9 @@ import {
 } from "../../narrative/npcSchedules";
 import {
   CLOCK_SPEED_OPTIONS,
+  WEEKDAYS,
   type ClockSpeedMultiplier,
+  type Weekday,
   type WorldClockState,
 } from "../clock/worldClock";
 import type { CanonicalSimulationState } from "../engine/SimulationEngine";
@@ -58,6 +70,8 @@ export interface SaveSimulationSnapshotV1 {
   readonly studentRank?: number | null;
   readonly completedExamDays?: readonly number[];
   readonly motelLease?: MotelLeaseState;
+  readonly employment?: EmploymentState;
+  readonly silhouetteProgress?: readonly SilhouetteArcState[];
 }
 
 export interface SaveDocumentV1 {
@@ -422,6 +436,16 @@ export function createSaveDocument(
       studentRank: state.studentRank,
       completedExamDays: [...state.completedExamDays],
       motelLease: { ...state.motelLease },
+      employment: {
+        records: Object.fromEntries(
+          Object.entries(state.employment.records).map(([jobId, rec]) => [
+            jobId,
+            { ...rec, scheduledDays: [...rec.scheduledDays] },
+          ]),
+        ),
+        lastRolloverEvaluatedDay: state.employment.lastRolloverEvaluatedDay,
+      },
+      silhouetteProgress: state.silhouetteProgress.map((s) => ({ ...s })),
     },
   };
 }
@@ -594,6 +618,14 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
     };
   }
 
+  const employment = parseEmploymentState(raw.simulation.employment);
+  const silhouetteProgress = parseSilhouetteProgress(
+    raw.simulation.silhouetteProgress,
+  );
+  if (!employment || !silhouetteProgress) {
+    return null;
+  }
+
   return {
     namespace: SAVE_NAMESPACE,
     schemaVersion: 1,
@@ -621,8 +653,105 @@ function validateV1Document(raw: Record<string, unknown>): SaveDocument | null {
       studentRank,
       completedExamDays,
       motelLease,
+      employment,
+      silhouetteProgress,
     },
   };
+}
+
+function parseEmploymentState(raw: unknown): EmploymentState | null {
+  if (raw === undefined) {
+    return createInitialEmploymentState();
+  }
+  if (!isRecord(raw) || !isRecord(raw.records)) {
+    return null;
+  }
+  const base = createInitialEmploymentState();
+  const parsedRecords: Record<string, EmploymentRecord> = { ...base.records };
+  for (const [jobId, rec] of Object.entries(raw.records)) {
+    if (!isCleanId(jobId) || !isRecord(rec)) {
+      return null;
+    }
+    const rawTier = typeof rec.tier === "number" ? Math.floor(rec.tier) : 1;
+    const tier: CareerTierLevel =
+      rawTier >= 3 ? 3 : rawTier === 2 ? 2 : 1;
+    const rawDays = Array.isArray(rec.scheduledDays)
+      ? rec.scheduledDays.filter(
+          (d): d is Weekday =>
+            typeof d === "string" && (WEEKDAYS as readonly string[]).includes(d),
+        )
+      : [];
+    parsedRecords[jobId] = {
+      jobId,
+      hired: Boolean(rec.hired),
+      hiredDay: typeof rec.hiredDay === "number" ? Math.floor(rec.hiredDay) : null,
+      tier,
+      bossReputation:
+        typeof rec.bossReputation === "number"
+          ? Math.max(0, Math.min(100, Math.round(rec.bossReputation)))
+          : 55,
+      scheduledDays: rawDays,
+      shiftsCompleted:
+        typeof rec.shiftsCompleted === "number"
+          ? Math.max(0, Math.floor(rec.shiftsCompleted))
+          : 0,
+      onTimeStreak:
+        typeof rec.onTimeStreak === "number"
+          ? Math.max(0, Math.floor(rec.onTimeStreak))
+          : 0,
+      missedShiftsCount:
+        typeof rec.missedShiftsCount === "number"
+          ? Math.max(0, Math.floor(rec.missedShiftsCount))
+          : 0,
+      lastWorkedDay:
+        typeof rec.lastWorkedDay === "number"
+          ? Math.floor(rec.lastWorkedDay)
+          : null,
+      examPassDay:
+        typeof rec.examPassDay === "number"
+          ? Math.floor(rec.examPassDay)
+          : null,
+    };
+  }
+  return {
+    records: parsedRecords,
+    lastRolloverEvaluatedDay:
+      typeof raw.lastRolloverEvaluatedDay === "number"
+        ? Math.max(1, Math.floor(raw.lastRolloverEvaluatedDay))
+        : 1,
+  };
+}
+
+function parseSilhouetteProgress(
+  raw: unknown,
+): readonly SilhouetteArcState[] | null {
+  if (raw === undefined) {
+    return createInitialSilhouetteProgress();
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const parsed: SilhouetteArcState[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry) || !isCleanId(entry.silhouetteId)) {
+      return null;
+    }
+    const rawStage = typeof entry.stage === "number" ? Math.floor(entry.stage) : 0;
+    const stage = Math.max(0, Math.min(3, rawStage)) as 0 | 1 | 2 | 3;
+    parsed.push({
+      silhouetteId: entry.silhouetteId,
+      stage,
+      encounters:
+        typeof entry.encounters === "number"
+          ? Math.max(0, Math.floor(entry.encounters))
+          : 0,
+      lastSpokenDay:
+        typeof entry.lastSpokenDay === "number"
+          ? Math.floor(entry.lastSpokenDay)
+          : null,
+    });
+  }
+  return parsed;
 }
 
 export function deserializeAndMigrateSave(

@@ -171,7 +171,7 @@ export function StarlightCafeOverlay({
             onClick={onWorkShift}
           >
             <Briefcase size={19} strokeWidth={1.6} aria-hidden="true" />
-            <span>Evening Shift ($24)</span>
+            <span>Part-Time Shift</span>
           </button>
         )}
 

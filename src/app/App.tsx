@@ -63,6 +63,29 @@ import {
   type InternetWorldState,
 } from "../computer/internet2005";
 import {
+  activateAlderBankCard,
+  advanceAlderBankClock,
+  applyForAlderBankCard,
+  chargeAlderBankCard,
+  collectAlderBankCardFromMailbox,
+  depositCashAtAtm,
+  enqueueOnlineWorkPayout,
+  withdrawCashAtAtm,
+} from "../computer/alderBank2005";
+import {
+  advanceBidBayDeliveryClock,
+  collectBidBayParcelFromMailbox,
+  completePhysicalDeskRestoration,
+  evaluateWebCommission,
+  publishNightBoardReview,
+  recordWonBidBayAuction,
+  resolveHelpDeskDataAudit,
+  resolveHelpDeskProcessRepair,
+  resolveNightBoardModTicket,
+  sellBidBayFlipItem,
+} from "../computer/onlineWork2005";
+import type { ProjectedEmploymentJob } from "../activities/employmentSystem";
+import {
   advanceOrionDownloads,
   createInitialOrionOsState,
   type OrionOsState,
@@ -89,7 +112,9 @@ import {
 import { createInitialEmailState, type EmailClientState } from "../desktop/comms";
 import { OrionDesktopShell } from "../desktop/ui/OrionDesktopShell";
 import { playOrionSfx, syncOrionAudioBusState } from "../desktop/ui/orionAudio";
+import { AlderBankAtmModal } from "../world/ui/AlderBankAtmModal";
 import { ByteAndCircuitShopModal } from "../world/ui/ByteAndCircuitShopModal";
+import { DeskRestorationModal } from "../world/ui/DeskRestorationModal";
 import { HallwayMailboxModal } from "../world/ui/HallwayMailboxModal";
 import { HardwareWorkbenchModal } from "../world/ui/HardwareWorkbenchModal";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
@@ -101,10 +126,12 @@ import {
   type RealityEnvelope,
 } from "../narrative/realityEnvelope";
 import { preloadCharacterPortraits } from "../presentation/characters/LayeredCharacterPuppet";
+import { AmbientSilhouettesLayer } from "../presentation/characters/AmbientSilhouettesLayer";
 import { CrtDesktopModal } from "../presentation/desktop/CrtDesktopModal";
 import { BusStopOverlay } from "../presentation/hud/BusStopOverlay";
 import { GameHud, type HudDrawerKey } from "../presentation/hud/GameHud";
 import { GraphicsSettingsPanel } from "../presentation/hud/GraphicsSettingsPanel";
+import { InteractiveShiftStage } from "../presentation/hud/InteractiveShiftStage";
 import { OpenBackpackModal } from "../presentation/hud/OpenBackpackModal";
 import {
   SceneContextMenuLayer,
@@ -116,6 +143,7 @@ import {
   TravelLoadingOverlay,
   type TravelOverlayPhase,
 } from "../presentation/hud/TravelLoadingOverlay";
+import { WorkplaceBoardModal } from "../presentation/hud/WorkplaceBoardModal";
 import {
   TownMapModal,
   preloadTownMapAsset,
@@ -318,6 +346,11 @@ export function App() {
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [mailboxOpen, setMailboxOpen] = useState(false);
   const [byteShopOpen, setByteShopOpen] = useState(false);
+  const [atmOpen, setAtmOpen] = useState(false);
+  const [restorationMatOpen, setRestorationMatOpen] = useState(false);
+  const [workplaceBoardOpen, setWorkplaceBoardOpen] = useState(false);
+  const [activeInteractiveShiftJob, setActiveInteractiveShiftJob] =
+    useState<ProjectedEmploymentJob | null>(null);
   const [orionOsByTerminal, setOrionOsByTerminal] = useState<
     Record<string, OrionOsState>
   >(() => ({
@@ -534,6 +567,41 @@ export function App() {
             );
           }
           return res.state;
+        });
+
+        // AlderBank card mail delivery, pending wire transfer clearing & BidBay parcel arrivals
+        setInternetWorld((prev) => {
+          const bankRes = advanceAlderBankClock(prev.alderBank, currentMinute);
+          const bidBayRes = advanceBidBayDeliveryClock(prev.onlineWork, currentMinute);
+          if (bankRes.cardArrivedInMailbox) {
+            setAmbientThought(
+              "A sealed AlderBank envelope with your debit card arrived at Room 206's Upper Landing Mailbox!",
+            );
+          } else if (bidBayRes.newlyDelivered.length > 0) {
+            setAmbientThought(
+              `BidBay parcel "${bidBayRes.newlyDelivered[0].title}" arrived at your Upper Landing Mailbox — bring it to your desk to restore!`,
+            );
+          } else if (bankRes.clearedTransfers.length > 0) {
+            const totalCleared = bankRes.clearedTransfers.reduce(
+              (acc, t) => acc + t.amountCents,
+              0,
+            );
+            playOrionSfx("cash", true);
+            setAmbientThought(
+              `AlderBank cleared +$${(totalCleared / 100).toFixed(2)} into your debit card balance. Withdraw cash at the Alder Ave. ATM.`,
+            );
+          }
+          if (
+            bankRes.nextState === prev.alderBank &&
+            bidBayRes.nextState === prev.onlineWork
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            alderBank: bankRes.nextState,
+            onlineWork: bidBayRes.nextState,
+          };
         });
 
         // World-time Pulse Messenger NPC replies & typing indicators
@@ -787,6 +855,14 @@ export function App() {
           setByteShopOpen(false);
           return;
         }
+        if (atmOpen) {
+          setAtmOpen(false);
+          return;
+        }
+        if (restorationMatOpen) {
+          setRestorationMatOpen(false);
+          return;
+        }
         if (screen === "title") {
           setActiveDrawer(null);
           return;
@@ -859,6 +935,11 @@ export function App() {
     hud?.narrative.activeDialogue,
     studioOpen,
     wardrobeMirrorOpen,
+    workbenchOpen,
+    mailboxOpen,
+    byteShopOpen,
+    atmOpen,
+    restorationMatOpen,
   ]);
 
   useEffect(() => {
@@ -1646,14 +1727,6 @@ export function App() {
 
   const scenePhase = getTimeOfDayPhase(hud?.clock.hour ?? 19);
 
-  const cafeJob = useMemo(
-    () =>
-      hud?.activities.jobs.find(
-        (job) => job.jobId === "job_starlight_cafe_evening",
-      ) ?? null,
-    [hud?.activities.jobs],
-  );
-
   const defaultInnerThought = useMemo(() => {
     if (ambientThought) {
       return ambientThought;
@@ -1713,6 +1786,19 @@ export function App() {
           topPct: 60,
           onPrimaryClick: () => setWorkbenchOpen(true),
         });
+        const rawDeskItems = internetWorld.onlineWork.flipInventory.filter(
+          (i) => i.status === "on_desk_raw",
+        );
+        if (rawDeskItems.length > 0) {
+          spots.push({
+            id: "station_home_restoration_mat",
+            label: `Desk Restoration Mat (${rawDeskItems.length} waiting)`,
+            leftPct: 24,
+            topPct: 62,
+            primaryGoal: true,
+            onPrimaryClick: () => setRestorationMatOpen(true),
+          });
+        }
       }
       return spots;
     }
@@ -1721,7 +1807,23 @@ export function App() {
       return [];
     }
 
-    const mailboxCounts = countUnreadMailboxItems(hallwayMailbox);
+    const baseMailboxCounts = countUnreadMailboxItems(hallwayMailbox);
+    const bankCardInMailboxCount =
+      internetWorld.alderBank.cardStatus === "in_mailbox" ? 1 : 0;
+    const bidBayInMailboxCount = internetWorld.onlineWork.flipInventory.filter(
+      (i) => i.status === "in_mailbox",
+    ).length;
+    const mailboxCounts = {
+      ...baseMailboxCounts,
+      uncollectedParcels:
+        baseMailboxCounts.uncollectedParcels +
+        bankCardInMailboxCount +
+        bidBayInMailboxCount,
+      totalBadge:
+        baseMailboxCounts.totalBadge +
+        bankCardInMailboxCount +
+        bidBayInMailboxCount,
+    };
 
     // Cedarway Motel Room 206 — dot-pins aligned to our original painted room plate
     if (isMotelRoomView) {
@@ -1735,6 +1837,9 @@ export function App() {
         mutableProps.propsById.prop_motel_kettle?.stateTag === "boiling";
       const jacketWorn =
         mutableProps.propsById.prop_motel_jacket?.stateTag === "worn";
+      const deskRestoreCount = internetWorld.onlineWork.flipInventory.filter(
+        (i) => i.status === "on_desk_raw",
+      ).length;
 
       const spots: SceneDotHotspot[] = [
         {
@@ -1742,7 +1847,8 @@ export function App() {
           label: "Desk",
           leftPct: 20,
           topPct: 62,
-          primaryGoal: activeObjective?.id === "obj_check_pc",
+          primaryGoal:
+            activeObjective?.id === "obj_check_pc" || deskRestoreCount > 0,
           actions: [
             {
               id: "desk_pc",
@@ -1770,6 +1876,20 @@ export function App() {
               onSelect: () => {
                 setOpenHotspotId(null);
                 setWorkbenchOpen(true);
+              },
+            },
+            {
+              id: "desk_restoration_mat",
+              label: "Desk Restoration Mat",
+              detail:
+                deskRestoreCount > 0
+                  ? `${deskRestoreCount} BidBay item(s) ready to clean`
+                  : "Clean & photo BidBay finds",
+              icon: Sparkles,
+              active: deskRestoreCount > 0,
+              onSelect: () => {
+                setOpenHotspotId(null);
+                setRestorationMatOpen(true);
               },
             },
             {
@@ -2161,6 +2281,23 @@ export function App() {
           setByteShopOpen(true);
         },
       });
+      spots.push({
+        id: "street_alderbank_atm",
+        label:
+          internetWorld.alderBank.cardStatus === "active" &&
+          internetWorld.alderBank.availableBalanceCents > 0
+            ? `AlderBank 24h ATM ($${(internetWorld.alderBank.availableBalanceCents / 100).toFixed(2)} ready)`
+            : "AlderBank 24h ATM",
+        leftPct: 33,
+        topPct: 47,
+        primaryGoal:
+          internetWorld.alderBank.cardStatus === "active" &&
+          internetWorld.alderBank.availableBalanceCents >= 2000,
+        onPrimaryClick: () => {
+          audioRef.current?.playCue("cue_hotspot_click", "sfx");
+          setAtmOpen(true);
+        },
+      });
     }
 
     if (insideCornerMart) {
@@ -2306,6 +2443,8 @@ export function App() {
     orionOsByTerminal.terminal_home_desk,
     ownedHardwareParts.length,
     hallwayMailbox,
+    internetWorld.alderBank,
+    internetWorld.onlineWork.flipInventory,
     handleOpenTerminal,
     handleToggleRoomProp,
     handleWorldInteraction,
@@ -2714,7 +2853,7 @@ export function App() {
                     : null
                 }
                 isTalking={activeDialogue?.npcId === "npc_lena"}
-                canWorkShift={Boolean(cafeJob?.canWorkNow)}
+                canWorkShift={true}
                 scenePhase={scenePhase}
                 enableSpringBones={materialConfig.enableSpringBones}
                 reducedMotion={a11yPrefs.reducedMotion}
@@ -2746,13 +2885,8 @@ export function App() {
                 }}
                 onOrderSomething={() => setActiveDrawer("actions")}
                 onWorkShift={() => {
-                  if (!cafeJob?.canWorkNow) return;
-                  audioRef.current?.playCue("cue_cash_register", "sfx");
-                  setPlayerNeeds((prev) =>
-                    applyNeedsDelta(prev, { stress: 8, hunger: -10 }),
-                  );
-                  simulationRef.current?.workShift(cafeJob.jobId);
-                  completeObjective("obj_buy_or_shift");
+                  audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                  setWorkplaceBoardOpen(true);
                 }}
                 onLookAround={() =>
                   setAmbientThought(
@@ -2767,6 +2901,33 @@ export function App() {
                 }}
               />
             )}
+
+          {/* Ambient Illustrated Silhouette Townfolk Layer (Daily Alderbrook Atmosphere) */}
+          {hud && (
+            <AmbientSilhouettesLayer
+              silhouettes={hud.narrative.ambientSilhouettes}
+              scenePhase={scenePhase}
+              hidden={
+                isDesktopVisible ||
+                Boolean(currentPrologueBeat) ||
+                Boolean(activeInteractiveShiftJob) ||
+                workplaceBoardOpen ||
+                atmOpen ||
+                restorationMatOpen ||
+                Boolean(activeDialogue)
+              }
+              onTalkToSilhouette={(silhouetteId, choiceIndex) => {
+                audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { social: 5, stress: -3 }),
+                );
+                simulationRef.current?.interactSilhouetteNpc(
+                  silhouetteId,
+                  choiceIndex,
+                );
+              }}
+            />
+          )}
 
           {/* View-Filtered 2.5D Character Puppets (Outside Café Window Table) */}
           {hud &&
@@ -3189,6 +3350,289 @@ export function App() {
                       gig.payCents,
                       `Completed GigBoard brief "${gig.title}" (+$${(gig.payCents / 100).toFixed(2)}).`,
                     );
+                  }}
+                  onlineWorkHandlers={{
+                    onApplyBankCard: (pinCode) => {
+                      const res = applyForAlderBankCard({
+                        state: internetWorld.alderBank,
+                        pinCode,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      if (res.ok) {
+                        playOrionSfx("confirm", activeOs.soundEnabled);
+                        setInternetWorld((prev) => ({
+                          ...prev,
+                          alderBank: res.nextState,
+                        }));
+                        setEmailState((prev) => {
+                          const seq = prev.nextEmailSeq + 1;
+                          return {
+                            ...prev,
+                            nextEmailSeq: seq,
+                            messages: [
+                              {
+                                emailId: `email_alderbank_apply_${seq}`,
+                                folder: "inbox",
+                                fromLabel: "AlderBank Online Services",
+                                toLabel: "you@aldernet.local",
+                                subject: "Student Debit Card Dispatched by Courier",
+                                body: res.message,
+                                dayNumber: hud.clock.dayNumber,
+                                read: false,
+                              },
+                              ...prev.messages,
+                            ],
+                          };
+                        });
+                      }
+                      return { ok: res.ok, message: res.message };
+                    },
+                    onActivateBankCard: (pinInput) => {
+                      const res = activateAlderBankCard({
+                        state: internetWorld.alderBank,
+                        pinInput,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      if (res.ok) {
+                        playOrionSfx("confirm", activeOs.soundEnabled);
+                        setInternetWorld((prev) => ({
+                          ...prev,
+                          alderBank: res.nextState,
+                        }));
+                      } else {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                      }
+                      return { ok: res.ok, message: res.message };
+                    },
+                    onSubmitWebCommission: (params) => {
+                      const res = evaluateWebCommission({
+                        ...params,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok) return res.feedback;
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "webcraft",
+                        label: "WebCraft Studio Client Wire",
+                        amountCents: res.payoutCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      const bankNote = `Pending AlderBank wire: +$${(res.payoutCents / 100).toFixed(2)} (${bankQueue.etaLabel}).`;
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(30);
+                      setEmailState((prev) => {
+                        const seq = prev.nextEmailSeq + 1;
+                        return {
+                          ...prev,
+                          nextEmailSeq: seq,
+                          messages: [
+                            {
+                              emailId: `email_webcraft_${seq}`,
+                              folder: "inbox",
+                              fromLabel: "WebCraft Studio Billing",
+                              toLabel: "you@aldernet.local",
+                              subject: `Pending Wire: +$${(res.payoutCents / 100).toFixed(2)} to AlderBank`,
+                              body: `${res.feedback}\n\n${bankNote}`,
+                              dayNumber: hud.clock.dayNumber,
+                              read: false,
+                            },
+                            ...prev.messages,
+                          ],
+                        };
+                      });
+                      return `${res.feedback} ${bankNote}`;
+                    },
+                    onVerifyHelpDeskProcess: (ticketId, quarantinedPids) => {
+                      const installedIds = Object.entries(activeOs.installed)
+                        .filter(([, installed]) => Boolean(installed))
+                        .map(([id]) => id);
+                      const res = resolveHelpDeskProcessRepair({
+                        ticketId,
+                        quarantinedPids,
+                        installedSoftwareIds: installedIds,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok) {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                        return { ok: false, feedback: res.feedback };
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "helpdesk",
+                        label: "HelpDesk Remote Malware Cleanup",
+                        amountCents: res.payoutCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      const bankNote = `Pending AlderBank wire: +$${(res.payoutCents / 100).toFixed(2)} (${bankQueue.etaLabel}).`;
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(25);
+                      return {
+                        ok: true,
+                        feedback: `${res.feedback} ${bankNote}`,
+                      };
+                    },
+                    onVerifyHelpDeskData: (ticketId, rowFixByRowId) => {
+                      const installedIds = Object.entries(activeOs.installed)
+                        .filter(([, installed]) => Boolean(installed))
+                        .map(([id]) => id);
+                      const res = resolveHelpDeskDataAudit({
+                        ticketId,
+                        rowFixByRowId,
+                        installedSoftwareIds: installedIds,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok) {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                        return { ok: false, feedback: res.feedback };
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "helpdesk",
+                        label: "HelpDesk Receipt Ledger Audit",
+                        amountCents: res.payoutCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      const bankNote = `Pending AlderBank wire: +$${(res.payoutCents / 100).toFixed(2)} (${bankQueue.etaLabel}).`;
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(20);
+                      return {
+                        ok: true,
+                        feedback: `${res.feedback} ${bankNote}`,
+                      };
+                    },
+                    onWinBidBayAuction: (listing, winningBidCents) => {
+                      const chargeRes = chargeAlderBankCard({
+                        state: internetWorld.alderBank,
+                        amountCents: winningBidCents,
+                        label: `BidBay Auction: ${listing.title}`,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      if (!chargeRes.ok) {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                        return { ok: false, message: chargeRes.message };
+                      }
+                      const wonRes = recordWonBidBayAuction({
+                        listing,
+                        winningBidCents,
+                        dayNumber: hud.clock.dayNumber,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!wonRes.ok) {
+                        return {
+                          ok: false,
+                          message: wonRes.reason ?? "Could not record auction win.",
+                        };
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        alderBank: chargeRes.nextState,
+                        onlineWork: wonRes.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(10);
+                      return {
+                        ok: true,
+                        message: `Won "${listing.title}" for $${(winningBidCents / 100).toFixed(2)}! Courier will deliver to Room 206's Upper Landing Mailbox in ~90m.`,
+                      };
+                    },
+                    onSellBidBayFlip: (flipId) => {
+                      const res = sellBidBayFlipItem({
+                        flipId,
+                        dayNumber: hud.clock.dayNumber,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok) {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                        return {
+                          ok: false,
+                          message: res.reason ?? "Could not sell item.",
+                        };
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "bidbay",
+                        label: `BidBay Sale: ${res.title}`,
+                        amountCents: res.proceedsCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      return {
+                        ok: true,
+                        message: `Sold "${res.title}" for $${(res.proceedsCents / 100).toFixed(2)} (${res.profitCents >= 0 ? "+" : ""}$${(res.profitCents / 100).toFixed(2)} net). Wire pending (${bankQueue.etaLabel}).`,
+                      };
+                    },
+                    onResolveNightBoardMod: (modTicketId, action) => {
+                      const res = resolveNightBoardModTicket({
+                        modTicketId,
+                        action,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok) {
+                        playOrionSfx("error", activeOs.soundEnabled);
+                        return res.feedback;
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "nightboard",
+                        label: "NightBoard Volunteer Mod Stipend",
+                        amountCents: res.payoutCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(12);
+                      return `${res.feedback} Wire pending (${bankQueue.etaLabel}).`;
+                    },
+                    onPublishNightBoardReview: (params) => {
+                      const res = publishNightBoardReview({
+                        ...params,
+                        dayNumber: hud.clock.dayNumber,
+                        state: internetWorld.onlineWork,
+                      });
+                      if (!res.ok || !res.review) {
+                        return "Review already published.";
+                      }
+                      playOrionSfx("confirm", activeOs.soundEnabled);
+                      const bankQueue = enqueueOnlineWorkPayout({
+                        state: internetWorld.alderBank,
+                        sourceTrack: "nightboard",
+                        label: `NightBoard Zine: ${res.review.title}`,
+                        amountCents: res.payoutCents,
+                        currentGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      setInternetWorld((prev) => ({
+                        ...prev,
+                        onlineWork: res.nextState,
+                        alderBank: bankQueue.nextState,
+                      }));
+                      simulationRef.current?.advanceClockMinutes(25);
+                      return `Published "${res.review.title}" (${res.review.ratingStars}/5)! Pending AlderBank wire +$${(res.payoutCents / 100).toFixed(2)} (${bankQueue.etaLabel}).`;
+                    },
                   }}
                   onGoldNetBuy={(gramsHundredths) => {
                     const res = buyGoldNetGrams(
@@ -3990,33 +4434,43 @@ export function App() {
                   )
                 )}
 
-                {hud.activities.jobs.length > 0 && (
+                {hud.activities.employment.length > 0 && (
                   <div className="vn-modal-section">
-                    <h3>Part-Time Shifts</h3>
+                    <h3>Part-Time Employment &amp; Weekly Rota</h3>
                     <div className="vn-btn-grid">
-                      {hud.activities.jobs.map((job) => (
-                        <button
-                          key={job.jobId}
-                          type="button"
-                          className="vn-action-btn"
-                          disabled={!job.canWorkNow}
-                          onClick={() => {
-                            setPlayerNeeds((prev) =>
-                              applyNeedsDelta(prev, { stress: 10, hunger: -12 }),
-                            );
-                            simulationRef.current?.workShift(job.jobId);
-                            completeObjective("obj_buy_or_shift");
-                            setActiveDrawer(null);
-                          }}
-                        >
-                          <strong>{job.displayName}</strong>
-                          <span>
-                            {job.canWorkNow
-                              ? `${formatCurrencyCents(job.payCents)} · ${job.durationMinutes}m`
-                              : (job.availabilityNote ?? "Unavailable")}
-                          </span>
-                        </button>
-                      ))}
+                      {hud.activities.employment
+                        .filter((emp) => emp.placeId === activePlace.placeId)
+                        .map((emp) => (
+                          <button
+                            key={emp.jobId}
+                            type="button"
+                            className="vn-action-btn"
+                            onClick={() => {
+                              audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                              setActiveDrawer(null);
+                              setWorkplaceBoardOpen(true);
+                            }}
+                          >
+                            <strong>
+                              {emp.hired
+                                ? `${emp.workplaceName} · Tier ${emp.tier} ${emp.tierTitle}`
+                                : `Apply: ${emp.roleTitle}`}
+                            </strong>
+                            <span>{emp.statusNote}</span>
+                          </button>
+                        ))}
+                      <button
+                        type="button"
+                        className="vn-action-btn"
+                        onClick={() => {
+                          audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                          setActiveDrawer(null);
+                          setWorkplaceBoardOpen(true);
+                        }}
+                      >
+                        <strong>Open Part-Time Rota &amp; Timecard</strong>
+                        <span>Check schedules, Boss Rep, Exam Passes &amp; pay</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -4409,6 +4863,8 @@ export function App() {
             hud && (
               <HallwayMailboxModal
                 mailbox={hallwayMailbox}
+                alderBank={internetWorld.alderBank}
+                bidBayParcels={internetWorld.onlineWork.flipInventory}
                 onCollectParcel={(parcelId) => {
                   const res = collectParcelFromMailbox(hallwayMailbox, parcelId);
                   setHallwayMailbox(res.state);
@@ -4425,10 +4881,120 @@ export function App() {
                     ]);
                   }
                 }}
+                onCollectBankCard={() => {
+                  const res = collectAlderBankCardFromMailbox(internetWorld.alderBank);
+                  if (res.ok) {
+                    playOrionSfx("confirm", true);
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      alderBank: res.nextState,
+                    }));
+                    setAmbientThought(
+                      "Picked up your sealed AlderBank Debit Card! Activate it at alderbank.local on your desk PC.",
+                    );
+                  }
+                }}
+                onCollectBidBayParcel={(flipId) => {
+                  const res = collectBidBayParcelFromMailbox(
+                    internetWorld.onlineWork,
+                    flipId,
+                  );
+                  if (res.ok && res.item) {
+                    playOrionSfx("confirm", true);
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      onlineWork: res.nextState,
+                    }));
+                    setAmbientThought(
+                      `Carried "${res.item.title}" up to Room 206! Open the Desk Restoration Mat to clean & test it.`,
+                    );
+                  }
+                }}
                 onReadLetter={(letterId) =>
                   setHallwayMailbox((prev) => markMailboxLetterRead(prev, letterId))
                 }
                 onClose={() => setMailboxOpen(false)}
+              />
+            )}
+
+          {/* Physical Room 206 Desk Restoration Mat (Proximity-Gated to Room 206) */}
+          {restorationMatOpen &&
+            activePlace?.placeId === "place_home" &&
+            hud && (
+              <DeskRestorationModal
+                flipInventory={internetWorld.onlineWork.flipInventory}
+                onCompleteRestoration={(flipId, qualityBonusPct) => {
+                  const res = completePhysicalDeskRestoration({
+                    state: internetWorld.onlineWork,
+                    flipId,
+                    qualityBonusPct,
+                  });
+                  if (res.ok && res.item) {
+                    playOrionSfx("confirm", true);
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      onlineWork: res.nextState,
+                    }));
+                    simulationRef.current?.advanceClockMinutes(15);
+                    setAmbientThought(
+                      `Restored and photographed "${res.item.title}" (+${res.item.restorationBonusPct}% value)! Ready to list on bidbay.local.`,
+                    );
+                  }
+                }}
+                onClose={() => setRestorationMatOpen(false)}
+              />
+            )}
+
+          {/* Physical AlderBank 24h ATM on Alder Ave. Walk (Proximity-Gated to Neighborhood Street) */}
+          {atmOpen &&
+            activePlace?.placeId === "place_neighborhood" &&
+            activeView?.viewId === "view_neighborhood_street" &&
+            hud && (
+              <AlderBankAtmModal
+                alderBank={internetWorld.alderBank}
+                pocketCashCents={hud.cashCents}
+                onWithdraw={(pinInput, amountCents) => {
+                  const res = withdrawCashAtAtm({
+                    state: internetWorld.alderBank,
+                    pinInput,
+                    amountCents,
+                    currentGameMinute: hud.clock.totalGameMinutes,
+                  });
+                  if (res.ok) {
+                    audioRef.current?.playCue("cue_cash_register", "sfx");
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      alderBank: res.nextState,
+                    }));
+                    simulationRef.current?.adjustCash(
+                      res.withdrawnCents,
+                      `Withdrew $${(res.withdrawnCents / 100).toFixed(2)} cash at Alder Ave. ATM.`,
+                    );
+                  }
+                  return { ok: res.ok, message: res.message };
+                }}
+                onDeposit={(pinInput, amountCents) => {
+                  const res = depositCashAtAtm({
+                    state: internetWorld.alderBank,
+                    pinInput,
+                    amountCents,
+                    pocketCashCents: hud.cashCents,
+                    currentGameMinute: hud.clock.totalGameMinutes,
+                  });
+                  if (res.ok) {
+                    audioRef.current?.playCue("cue_cash_register", "sfx");
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      alderBank: res.nextState,
+                    }));
+                    simulationRef.current?.adjustCash(
+                      -res.depositedCents,
+                      `Deposited $${(res.depositedCents / 100).toFixed(2)} cash into AlderBank.`,
+                    );
+                  }
+                  return { ok: res.ok, message: res.message };
+                }}
+                onClose={() => setAtmOpen(false)}
               />
             )}
 
@@ -4456,6 +5022,70 @@ export function App() {
                 );
               }}
               onClose={() => setByteShopOpen(false)}
+            />
+          )}
+
+          {/* In-Place Part-Time Employment & Weekly Rota Modal */}
+          {workplaceBoardOpen && hud && (
+            <WorkplaceBoardModal
+              activePlaceId={hud.activePlaceId}
+              jobs={hud.activities.employment}
+              currentWeekday={hud.clock.weekday}
+              daysUntilExam={hud.narrative.exam.daysUntilExam}
+              nextExamKind={hud.narrative.exam.nextExamKind}
+              energy={hud.activities.energy}
+              lastNotice={hud.lastNotice}
+              onApplyForJob={(jobId, scheduledDays) => {
+                simulationRef.current?.applyForJob(jobId, scheduledDays);
+              }}
+              onRequestExamPass={(jobId) => {
+                simulationRef.current?.requestExamShiftPass(jobId);
+              }}
+              onStartInteractiveShift={(job) => {
+                setWorkplaceBoardOpen(false);
+                setActiveInteractiveShiftJob(job);
+              }}
+              onStartQuickShift={(job) => {
+                audioRef.current?.playCue("cue_cash_register", "sfx");
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { stress: 9, hunger: -10 }),
+                );
+                simulationRef.current?.completeInteractiveShift({
+                  jobId: job.jobId,
+                  accuracyPercent: 85,
+                  rawTipsCents: 250,
+                  extraStudyScore: 0,
+                  quickShift: true,
+                });
+                completeObjective("obj_buy_or_shift");
+                setWorkplaceBoardOpen(false);
+              }}
+              onClose={() => setWorkplaceBoardOpen(false)}
+            />
+          )}
+
+          {/* Full-Screen 3-Customer Hybrid Interactive Shift Stage */}
+          {activeInteractiveShiftJob && hud && (
+            <InteractiveShiftStage
+              job={activeInteractiveShiftJob}
+              dayNumber={hud.clock.dayNumber}
+              scenePhase={scenePhase}
+              enableSpringBones={materialConfig.enableSpringBones}
+              reducedMotion={a11yPrefs.reducedMotion}
+              studioBundle={studioBundle}
+              onCompleteShift={(payload) => {
+                audioRef.current?.playCue("cue_cash_register", "sfx");
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, { stress: 8, hunger: -10, social: 6 }),
+                );
+                simulationRef.current?.completeInteractiveShift({
+                  ...payload,
+                  quickShift: false,
+                });
+                completeObjective("obj_buy_or_shift");
+                setActiveInteractiveShiftJob(null);
+              }}
+              onCancelShift={() => setActiveInteractiveShiftJob(null)}
             />
           )}
         </>

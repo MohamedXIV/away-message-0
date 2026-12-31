@@ -17,6 +17,21 @@ import {
   createInitialShopStock,
 } from "../../activities/initialActivityCatalog";
 import {
+  applyForPartTimeJob,
+  createInitialEmploymentState,
+  evaluateMissedShiftsOnRollover,
+  requestExamShiftPass,
+  settleCompletedShift,
+  type EmploymentState,
+} from "../../activities/employmentSystem";
+import {
+  advanceSilhouetteFromShiftEncounter,
+  createInitialSilhouetteProgress,
+  listAmbientSilhouettesAtPlace,
+  resolveSilhouetteInteraction,
+  type SilhouetteArcState,
+} from "../../activities/silhouetteTownfolk";
+import {
   CharacterContentRegistry,
   createDefaultProtagonistProfile,
   validateCharacterDraft,
@@ -108,6 +123,8 @@ export interface CanonicalSimulationState {
   readonly studentRank: number | null;
   readonly completedExamDays: readonly number[];
   readonly motelLease: MotelLeaseState;
+  readonly employment: EmploymentState;
+  readonly silhouetteProgress: readonly SilhouetteArcState[];
 }
 
 export class SimulationEngine {
@@ -165,6 +182,8 @@ export class SimulationEngine {
       studentRank: null,
       completedExamDays: [],
       motelLease: createInitialMotelLease(),
+      employment: createInitialEmploymentState(activityCatalog),
+      silhouetteProgress: createInitialSilhouetteProgress(),
     };
   }
 
@@ -210,6 +229,11 @@ export class SimulationEngine {
       studentRank: save.simulation.studentRank ?? null,
       completedExamDays: save.simulation.completedExamDays ?? [],
       motelLease: save.simulation.motelLease ?? createInitialMotelLease(),
+      employment:
+        save.simulation.employment ??
+        createInitialEmploymentState(this.activityCatalog),
+      silhouetteProgress:
+        save.simulation.silhouetteProgress ?? createInitialSilhouetteProgress(),
     });
 
     return [
@@ -281,6 +305,8 @@ export class SimulationEngine {
         workedJobKeys: this.state.workedJobKeys,
         activityCatalog: this.activityCatalog,
         itemCatalog: this.itemCatalog,
+        employment: this.state.employment,
+        daysUntilExam: examInfo.daysUntilExam,
       }),
       protagonist: {
         displayName: this.state.protagonist.displayName,
@@ -294,6 +320,11 @@ export class SimulationEngine {
       },
       narrative: {
         presentNpcs,
+        ambientSilhouettes: listAmbientSilhouettesAtPlace({
+          placeId: this.state.activePlaceId,
+          totalGameMinutes: this.state.clock.totalGameMinutes,
+          progress: this.state.silhouetteProgress,
+        }),
         activeDialogue: this.state.activeDialogue,
         exam: {
           studentRank: this.state.studentRank,
@@ -793,15 +824,222 @@ export class SimulationEngine {
           job.durationMinutes,
         );
 
+        const settlement = settleCompletedShift({
+          job,
+          employment: this.state.employment,
+          dayNumber: parts.dayNumber,
+          accuracyPercent: 80,
+          rawTipsCents: 0,
+          extraStudyScore: 0,
+          quickShift: true,
+        });
+
         this.commitWithTimeEffects({
           clock: clockResult.state,
           cashCents: this.state.cashCents + job.payCents,
           energy: clampEnergy(this.state.energy - job.energyCost),
+          studyScore: Math.max(0, this.state.studyScore + settlement.studyScoreDelta),
+          employment: settlement.employment,
           workedJobKeys: [...this.state.workedJobKeys, dayKey],
           lastNotice: `Completed ${job.displayName} and earned ${formatCurrencyCents(job.payCents)}.`,
         });
 
         return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "apply_for_job": {
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const result = applyForPartTimeJob({
+          jobId: command.jobId,
+          scheduledDays: command.scheduledDays,
+          activePlaceId: this.state.activePlaceId,
+          dayNumber: parts.dayNumber,
+          employment: this.state.employment,
+          catalog: this.activityCatalog,
+        });
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason ?? "Could not apply for job." });
+        } else {
+          this.commit({
+            employment: result.employment,
+            lastNotice: result.notice ?? "Employment updated.",
+          });
+        }
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "request_exam_shift_pass": {
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const examInfo = getUpcomingExamInfo(parts.dayNumber);
+        const result = requestExamShiftPass({
+          jobId: command.jobId,
+          dayNumber: parts.dayNumber,
+          weekday: parts.weekday,
+          daysUntilExam: examInfo.daysUntilExam,
+          employment: this.state.employment,
+        });
+
+        if (!result.ok) {
+          this.commit({ lastNotice: result.reason ?? "Cannot request exam pass right now." });
+        } else {
+          this.commit({
+            employment: result.employment,
+            lastNotice: result.notice ?? "Exam Study Pass approved.",
+          });
+        }
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
+
+      case "complete_interactive_shift": {
+        const job = this.activityCatalog.jobs.find(
+          (candidate) => candidate.jobId === command.jobId,
+        );
+        if (!job) {
+          return [];
+        }
+
+        if (this.state.activePlaceId !== job.placeId) {
+          this.commit({
+            lastNotice: `You must be physically at ${job.displayName} to complete a shift.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const dayKey = buildJobDayKey(parts.dayNumber, job.jobId);
+        if (this.state.workedJobKeys.includes(dayKey)) {
+          this.commit({
+            lastNotice: `You already completed ${job.displayName} today.`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        if (this.state.energy < job.energyCost) {
+          this.commit({
+            lastNotice: `Too tired for ${job.displayName} (needs ${job.energyCost} energy).`,
+          });
+          return [
+            {
+              type: "hud_projection_updated",
+              projection: this.getHudProjection(),
+            },
+          ];
+        }
+
+        const settlement = settleCompletedShift({
+          job,
+          employment: this.state.employment,
+          dayNumber: parts.dayNumber,
+          accuracyPercent: command.accuracyPercent,
+          rawTipsCents: command.rawTipsCents,
+          extraStudyScore: command.extraStudyScore,
+          quickShift: Boolean(command.quickShift),
+        });
+
+        let nextRelationships = this.state.relationships;
+        if (command.mainCastVisitorId && (command.mainCastAffinityDelta ?? 0) > 0) {
+          const visitorId = command.mainCastVisitorId;
+          const delta = Math.max(1, Math.min(12, Math.round(command.mainCastAffinityDelta ?? 4)));
+          const exists = nextRelationships.some((r) => r.npcId === visitorId);
+          nextRelationships = exists
+            ? nextRelationships.map((r) =>
+                r.npcId === visitorId
+                  ? {
+                      ...r,
+                      affinity: Math.min(100, r.affinity + delta),
+                      trust: Math.min(100, r.trust + Math.max(1, Math.floor(delta / 2))),
+                      lastSpokenDay: parts.dayNumber,
+                    }
+                  : r,
+              )
+            : [
+                ...nextRelationships,
+                {
+                  npcId: visitorId,
+                  affinity: 10 + delta,
+                  trust: 10 + Math.max(1, Math.floor(delta / 2)),
+                  lastSpokenDay: parts.dayNumber,
+                },
+              ];
+        }
+
+        const nextSilhouettes =
+          command.silhouetteIdsMet && command.silhouetteIdsMet.length > 0
+            ? advanceSilhouetteFromShiftEncounter({
+                silhouetteIds: command.silhouetteIdsMet,
+                dayNumber: parts.dayNumber,
+                progress: this.state.silhouetteProgress,
+              })
+            : this.state.silhouetteProgress;
+
+        const clockResult = advanceClockByGameMinutes(
+          this.state.clock,
+          job.durationMinutes,
+        );
+
+        this.commitWithTimeEffects({
+          clock: clockResult.state,
+          cashCents: this.state.cashCents + settlement.totalPayCents,
+          energy: clampEnergy(this.state.energy - job.energyCost),
+          studyScore: Math.max(0, this.state.studyScore + settlement.studyScoreDelta),
+          employment: settlement.employment,
+          relationships: nextRelationships,
+          silhouetteProgress: nextSilhouettes,
+          workedJobKeys: [...this.state.workedJobKeys, dayKey],
+          lastNotice: settlement.notice,
+        });
+
+        return this.buildClockEvents(clockResult.dayRolledOver);
+      }
+
+      case "interact_silhouette_npc": {
+        const parts = getClockParts(this.state.clock.totalGameMinutes);
+        const outcome = resolveSilhouetteInteraction({
+          silhouetteId: command.silhouetteId,
+          choiceIndex: command.choiceIndex,
+          dayNumber: parts.dayNumber,
+          progress: this.state.silhouetteProgress,
+        });
+
+        if (!outcome.ok) {
+          return [];
+        }
+
+        this.commit({
+          silhouetteProgress: outcome.progress,
+          studyScore: Math.max(0, this.state.studyScore + outcome.studyDelta),
+          lastNotice: outcome.notice,
+        });
+
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
       }
 
       case "perform_activity": {
@@ -1124,6 +1362,14 @@ export class SimulationEngine {
       examNotice = evaluation.notice;
     }
 
+    const baseEmployment = partial.employment ?? this.state.employment;
+    const baseWorkedJobKeys = partial.workedJobKeys ?? this.state.workedJobKeys;
+    const rollover = evaluateMissedShiftsOnRollover({
+      employment: baseEmployment,
+      currentDayNumber: parts.dayNumber,
+      workedJobKeys: baseWorkedJobKeys,
+    });
+
     const notices: string[] = [];
     if (partial.lastNotice) {
       notices.push(partial.lastNotice);
@@ -1136,6 +1382,9 @@ export class SimulationEngine {
     if (examNotice) {
       notices.push(examNotice);
     }
+    for (const missedNotice of rollover.notices) {
+      notices.push(missedNotice);
+    }
 
     this.commit({
       ...partial,
@@ -1144,6 +1393,7 @@ export class SimulationEngine {
       nextItemSeq: delivery.nextItemSeq,
       studentRank: nextStudentRank,
       completedExamDays: nextCompletedExams,
+      employment: rollover.employment,
       ...(notices.length > 0
         ? { lastNotice: notices.join(" ") }
         : partial.lastNotice === null

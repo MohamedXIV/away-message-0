@@ -1,3 +1,5 @@
+import type { ProjectedEmploymentJob } from "../activities/employmentSystem";
+import type { ProjectedAmbientSilhouette } from "../activities/silhouetteTownfolk";
 import type {
   CharacterAppearance,
   CharacterExpression,
@@ -91,6 +93,7 @@ export interface ActivitiesProjection {
   readonly studyScore: number;
   readonly shops: readonly ProjectedShopSummary[];
   readonly jobs: readonly ProjectedJobSummary[];
+  readonly employment: readonly ProjectedEmploymentJob[];
   readonly activities: readonly ProjectedActivitySummary[];
   readonly inTransitParcelCount: number;
   readonly nextParcelEtaMinutes: number | null;
@@ -127,6 +130,7 @@ export interface ExamStatusProjection {
 
 export interface NarrativeProjection {
   readonly presentNpcs: readonly ProjectedNpcPresence[];
+  readonly ambientSilhouettes: readonly ProjectedAmbientSilhouette[];
   readonly activeDialogue: ActiveDialogueTurn | null;
   readonly exam: ExamStatusProjection;
 }
