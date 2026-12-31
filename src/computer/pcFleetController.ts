@@ -45,6 +45,9 @@ export function resolveTerminalIdForFocus(focusId: string | null): string | null
   if (focusId === "focus_school_library_pc") {
     return "terminal_school_library";
   }
+  if (focusId === "focus_internet_cafe_pc") {
+    return "terminal_internet_cafe";
+  }
   return null;
 }
 

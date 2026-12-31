@@ -28,6 +28,7 @@ const TEST_FILES = [
   "/tests/painterlyUnifierShader.test.ts",
   "/tests/portraitPbrAndWetness.test.ts",
   "/tests/musicDirectorAndAudioPolish.test.ts",
+  "/tests/netpulseInternetCafe.test.ts",
 ];
 
 const server = await createServer({

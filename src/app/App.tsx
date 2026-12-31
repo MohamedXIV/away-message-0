@@ -47,6 +47,7 @@ import {
 } from "../computer/courierAndMailbox";
 import {
   createHomeStarterHardware,
+  createInternetCafeTerminalHardware,
   createLibraryTerminalHardware,
   ejectInsertedDiscFromPc,
   installHardwarePartIntoPc,
@@ -368,6 +369,13 @@ export function App() {
       "orion48",
       createLibraryTerminalHardware(),
     ),
+    terminal_internet_cafe: createInitialOrionOsState(
+      "terminal_internet_cafe",
+      "NetPulse Public Booth #4",
+      "public",
+      "orion60",
+      createInternetCafeTerminalHardware(),
+    ),
   }));
   const [ownedHardwareParts, setOwnedHardwareParts] = useState<
     readonly OwnedHardwarePart[]
@@ -544,13 +552,24 @@ export function App() {
             currentMinute,
             currentDay,
           );
-          if (homeRes.completedFiles.length > 0 || libRes.completedFiles.length > 0) {
+          const cafeRes = advanceOrionDownloads(
+            prev.terminal_internet_cafe,
+            deltaMinutes,
+            currentMinute,
+            currentDay,
+          );
+          if (
+            homeRes.completedFiles.length > 0 ||
+            libRes.completedFiles.length > 0 ||
+            cafeRes.completedFiles.length > 0
+          ) {
             playOrionSfx("download_done", true);
           }
           return {
             ...prev,
             terminal_home_desk: homeRes.os,
             terminal_school_library: libRes.os,
+            terminal_internet_cafe: cafeRes.os,
           };
         });
 
@@ -1746,6 +1765,9 @@ export function App() {
     if (activeView?.viewId === "view_school_library") {
       return "Quiet stacks, green desk lamps, and an open Orion 4.8 terminal.";
     }
+    if (activeView?.viewId === "view_neighborhood_internet_cafe") {
+      return "Warm CRT hum, mechanical keys, and a fast 512k DSL booth running Orion OS 6.0.";
+    }
     if (insideCornerMart) {
       return "Fluorescent hum, cold drinks, and Sam behind the register.";
     }
@@ -1770,7 +1792,7 @@ export function App() {
           id: "station_terminal",
           label:
             activeTerminal.ownership === "public"
-              ? "Use Campus Library PC"
+              ? `Use ${activeTerminal.displayName}`
               : "Boot Orion Desk PC",
           leftPct: 48,
           topPct: 47,

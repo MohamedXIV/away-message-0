@@ -715,6 +715,7 @@ export function createInitialPulseRuntimeState(): PulseRuntimeState {
     signedInByTerminalId: {
       terminal_home_desk: false,
       terminal_school_library: false,
+      terminal_internet_cafe: false,
     },
     addedBuddyHandles: starterHandles,
     activeThreadHandle: "rx_radio05",

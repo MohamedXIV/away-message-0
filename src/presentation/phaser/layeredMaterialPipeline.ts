@@ -358,6 +358,28 @@ export const SCENE_LAYERED_EFFECTS: Readonly<Record<string, SceneLayeredEffectsP
     ],
     windStrength: 1.25,
   },
+  view_neighborhood_internet_cafe: {
+    viewId: "view_neighborhood_internet_cafe",
+    foregroundSlice: {
+      startYNorm: 0.78,
+      featherPx: 14,
+      parallaxBoost: 1.32,
+    },
+    spritesheetFx: [
+      {
+        fxId: "fx_netpulse_window_rain",
+        kind: "window_rain_glint",
+        xNorm: 0.11,
+        yNorm: 0.44,
+        wNorm: 0.18,
+        hNorm: 0.56,
+        colorHex: "#8ec5ff",
+        baseAlpha: 0.45,
+      },
+    ],
+    rapierProps: [],
+    windStrength: 0.25,
+  },
   view_starlight_cafe: {
     viewId: "view_starlight_cafe",
     foregroundSlice: {

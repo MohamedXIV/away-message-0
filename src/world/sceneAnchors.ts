@@ -220,6 +220,28 @@ export const SCENE_VIEW_PROFILES: Readonly<Record<string, ViewSceneProfile>> = {
     shellHeightBias: 0.014,
     camera: { x: 0.5, y: 0.5, zoom: 1.0 },
   },
+  view_neighborhood_internet_cafe: {
+    viewId: "view_neighborhood_internet_cafe",
+    shellAssetId: "backdrop_neighborhood_internet_cafe",
+    indoor: true,
+    shellGeometryProfile: "corner_mart",
+    shellEmissiveProfile: "mart_coolers",
+    shellNormalStrength: 1.0,
+    shellAoStrength: 0.6,
+    shellHeightBias: 0.016,
+    camera: { x: 0.5, y: 0.5, zoom: 1.0 },
+  },
+  focus_internet_cafe_pc: {
+    viewId: "focus_internet_cafe_pc",
+    shellAssetId: "backdrop_neighborhood_internet_cafe",
+    indoor: true,
+    shellGeometryProfile: "corner_mart",
+    shellEmissiveProfile: "mart_coolers",
+    shellNormalStrength: 1.0,
+    shellAoStrength: 0.62,
+    shellHeightBias: 0.018,
+    camera: { x: 0.72, y: 0.58, zoom: 1.95 },
+  },
   view_school_entrance: {
     viewId: "view_school_entrance",
     shellAssetId: "backdrop_school_entrance",
@@ -423,6 +445,46 @@ export const AUTHORED_SCENE_LIGHTS: readonly AuthoredSceneLightDef[] = [
     colorHex: "#92b8f0",
     baseIntensity: 1.25,
     isExterior: true,
+  },
+
+  // NetPulse Internet Café
+  {
+    lightId: "light_netpulse_neon_sign",
+    viewId: "view_neighborhood_internet_cafe",
+    label: "NetPulse Teal Sign Glow",
+    x: 0.5,
+    y: 0.16,
+    z: -2.0,
+    range: 18,
+    colorHex: "#5ce1e6",
+    baseIntensity: 1.28,
+    isExterior: false,
+    flicker: { mode: "fluorescent", amplitude: 0.04, speedHz: 6.0 },
+  },
+  {
+    lightId: "light_netpulse_booth_crt",
+    viewId: "view_neighborhood_internet_cafe",
+    label: "Booth #4 CRT Phosphor Glow",
+    x: 0.72,
+    y: 0.56,
+    z: -1.1,
+    range: 11,
+    colorHex: "#6ec8ff",
+    baseIntensity: 1.48,
+    isExterior: false,
+    flicker: { mode: "crt_hum", amplitude: 0.05, speedHz: 5.5 },
+  },
+  {
+    lightId: "light_netpulse_counter_warm",
+    viewId: "view_neighborhood_internet_cafe",
+    label: "Front Counter Warm Lamp",
+    x: 0.24,
+    y: 0.36,
+    z: -1.8,
+    range: 15,
+    colorHex: "#ffd194",
+    baseIntensity: 1.18,
+    isExterior: false,
   },
 
   // Cedarway Motel 2nd-Floor Walkway
@@ -1017,9 +1079,11 @@ export function resolveViewLayerComposition(params: {
       ? "view_home_bedroom"
       : params.viewId === "focus_school_library_pc"
         ? "view_school_library"
-        : params.viewId === "focus_school_desk"
-          ? "view_school_classroom"
-          : params.viewId;
+        : params.viewId === "focus_internet_cafe_pc"
+          ? "view_neighborhood_internet_cafe"
+          : params.viewId === "focus_school_desk"
+            ? "view_school_classroom"
+            : params.viewId;
 
   const blindsState = params.mutableProps.propsById.prop_home_blinds?.stateTag;
   const blindsClosed =
@@ -1237,6 +1301,33 @@ export function resolveViewLayerComposition(params: {
         rotationRad: 0,
         colorHex: "#ffb558",
         intensity: 0.36 + 0.44 * dayPhase.artificialProminence,
+        visible: true,
+      },
+    );
+  } else if (lightSourceViewId === "view_neighborhood_internet_cafe") {
+    emitters.push(
+      {
+        emitterId: "emitter_netpulse_crt_glow",
+        kind: "crt_screen",
+        x: 0.72,
+        y: 0.56,
+        widthNorm: 0.22,
+        heightNorm: 0.18,
+        rotationRad: 0,
+        colorHex: "#6ec8ff",
+        intensity: 0.34 + 0.3 * dayPhase.artificialProminence,
+        visible: true,
+      },
+      {
+        emitterId: "emitter_netpulse_sign_glow",
+        kind: "ceiling_dome",
+        x: 0.5,
+        y: 0.16,
+        widthNorm: 0.24,
+        heightNorm: 0.12,
+        rotationRad: 0,
+        colorHex: "#5ce1e6",
+        intensity: 0.28 + 0.34 * dayPhase.artificialProminence,
         visible: true,
       },
     );
