@@ -26,5 +26,3 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 
-# Local OST tracks (documented in public/audio/music/README.md)
-public/audio/music/*.mp3
