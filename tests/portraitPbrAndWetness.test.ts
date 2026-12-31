@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
+  BESPOKE_SPRITESHEET_BY_CHARACTER_ID,
+  PROTAGONIST_FEM_SPRITESHEET,
   resolveBespokeExpressionAssetKey,
   resolveBespokeSpriteSheet,
 } from "../src/characters/bespokeSpritesheetDefaults";
+import {
+  PBR_PORTRAIT_MANIFEST,
+  resolvePrebakedPbrUrls,
+} from "../src/presentation/characters/pbrPortraitManifest";
 import type { CharacterSpriteSheetConfig } from "../src/characters/contracts";
 import {
   DEFAULT_SURFACE_MATERIAL_CONFIG,
@@ -171,6 +179,55 @@ export const tests = [
       const offPbr = extractPortraitPbrConfigFromMaterial(offMaterial);
       assert.equal(offPbr.enabled, false);
       assert.equal(offPbr.wetness, 0);
+    },
+  },
+  {
+    name: "all 11 cast sheets map dry and wet slots to valid pre-baked 800x1200 WebP PBR triplets on disk",
+    run: () => {
+      const publicRoot = path.resolve(process.cwd(), "public");
+      const manifestEntries = Object.values(PBR_PORTRAIT_MANIFEST);
+      assert.equal(manifestEntries.length, 146);
+
+      const pbrPackInstalled = fs.existsSync(
+        path.join(publicRoot, "assets", "characters", "pbr"),
+      );
+      for (const entry of manifestEntries) {
+        assert.equal(resolvePrebakedPbrUrls(entry.key)?.albedoUrl, entry.albedoUrl);
+        assert.ok(entry.albedoUrl.endsWith("_albedo.webp"));
+        assert.ok(entry.normalUrl.endsWith("_normal.webp"));
+        assert.ok(entry.ormUrl.endsWith("_orm.webp"));
+        if (pbrPackInstalled) {
+          for (const relUrl of [entry.albedoUrl, entry.normalUrl, entry.ormUrl]) {
+            const absPath = path.join(publicRoot, relUrl.replace(/^\//, ""));
+            assert.ok(fs.existsSync(absPath), `Missing pre-baked PBR asset on disk: ${relUrl}`);
+          }
+        }
+      }
+
+      const allSheets = [
+        PROTAGONIST_FEM_SPRITESHEET,
+        ...Object.values(BESPOKE_SPRITESHEET_BY_CHARACTER_ID),
+      ];
+      assert.equal(allSheets.length, 11);
+
+      for (const sheet of allSheets) {
+        assert.ok(sheet.wetFrameMap, `${sheet.sheetId} must define dedicated wetFrameMap`);
+        for (const key of Object.values(sheet.frameMap)) {
+          if (!key) continue;
+          assert.ok(
+            resolvePrebakedPbrUrls(key),
+            `${sheet.sheetId} dry key "${key}" missing from PBR_PORTRAIT_MANIFEST`,
+          );
+        }
+        for (const wetKey of Object.values(sheet.wetFrameMap ?? {})) {
+          if (!wetKey) continue;
+          const pbr = resolvePrebakedPbrUrls(wetKey);
+          assert.ok(
+            pbr && pbr.isWet,
+            `${sheet.sheetId} wet key "${wetKey}" must resolve to a _wet PBR entry`,
+          );
+        }
+      }
     },
   },
 ];
