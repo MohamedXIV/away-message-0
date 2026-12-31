@@ -1046,6 +1046,25 @@ export class SimulationEngine {
           },
         ];
       }
+
+      case "adjust_cash": {
+        const nextCash = Math.max(
+          0,
+          Math.round(this.state.cashCents + command.deltaCents),
+        );
+        this.commit({
+          cashCents: nextCash,
+          ...(command.notice !== undefined
+            ? { lastNotice: command.notice }
+            : {}),
+        });
+        return [
+          {
+            type: "hud_projection_updated",
+            projection: this.getHudProjection(),
+          },
+        ];
+      }
     }
   }
 

@@ -70,6 +70,11 @@ export type SimulationCommand =
   | { readonly type: "close_dialogue" }
   | { readonly type: "pay_motel_rent" }
   | {
+      readonly type: "adjust_cash";
+      readonly deltaCents: number;
+      readonly notice?: string;
+    }
+  | {
       readonly type: "apply_studio_npc_catalog";
       readonly npcs: readonly NpcDefinition[];
       readonly silent?: boolean;

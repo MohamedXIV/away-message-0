@@ -108,7 +108,13 @@ export function WardrobeMirrorModal({
     <div
       className="vn-modal-backdrop"
       role="dialog"
+      aria-modal="true"
       aria-label="Room 206 Wardrobe Mirror"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <div className="vn-modal-card vn-modal-card--wide cc-mirror-card">
         <header className="cc-header">

@@ -7,6 +7,7 @@ import {
   Eye,
   Flame,
   Lamp,
+  Mail,
   Monitor,
   Package,
   Receipt,
@@ -15,6 +16,8 @@ import {
   ShoppingBag,
   Sparkles,
   Wind,
+  Wrench,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -32,24 +35,63 @@ import {
   type GameStudioBundle,
 } from "../studio/studioStore";
 import {
+  advanceCourierAndMailboxClock,
+  collectParcelFromMailbox,
+  countUnreadMailboxItems,
+  createInitialHallwayMailboxState,
+  getByteAndCircuitShopStatus,
+  markMailboxLetterRead,
+  placeOnlineHardwareOrder,
+  type CourierSellerKind,
+  type HallwayMailboxState,
+} from "../computer/courierAndMailbox";
+import {
+  createHomeStarterHardware,
+  createLibraryTerminalHardware,
+  ejectInsertedDiscFromPc,
+  installHardwarePartIntoPc,
+  type HardwareCatalogPart,
+  type OwnedHardwarePart,
+} from "../computer/hardwareSystem";
+import {
+  INITIAL_FREELANCE_GIGS,
+  INITIAL_NIGHTBOARD_THREADS,
+  MYPLACE_PROFILES,
+  buyGoldNetGrams,
+  createInitialInternetWorldState,
+  sellGoldNetGrams,
+  type InternetWorldState,
+} from "../computer/internet2005";
+import {
+  advanceOrionDownloads,
+  createInitialOrionOsState,
+  type OrionOsState,
+} from "../computer/orionSoftwareSuite";
+import { getOsProfile } from "../computer/osGenerations";
+import {
   advancePcFleetClock,
-  beginPageLoadInFleet,
-  connectTerminalNetwork,
   createInitialPcFleetState,
-  disconnectTerminalNetwork,
-  installSoftwareInFleet,
-  launchSoftwareInFleet,
-  loginTerminalAccount,
-  logoutTerminalAccount,
-  queueDownloadInFleet,
   resolveTerminalIdForFocus,
-  stopProcessInFleet,
   type PcFleetState,
 } from "../computer/pcFleetController";
-import { CONNECTION_TIERS } from "../computer/progressiveInternet";
-import type { DesktopState } from "../desktop/contracts";
-import { createInitialDesktopState } from "../desktop/desktopReducer";
-import { DesktopShellOverlay } from "../desktop/ui/DesktopShellOverlay";
+import {
+  addPulseBuddyByHandle,
+  advancePulseWorldClock,
+  createInitialPulseRuntimeState,
+  postPulseRoomChoice,
+  registerAndSignInPulseAccount,
+  sendAuthoredPulseChoice,
+  signOutPulseTerminal,
+  type PulseChoiceOption,
+  type PulsePresenceStatus,
+  type PulseRuntimeState,
+} from "../computer/pulseRuntime";
+import { createInitialEmailState, type EmailClientState } from "../desktop/comms";
+import { OrionDesktopShell } from "../desktop/ui/OrionDesktopShell";
+import { playOrionSfx } from "../desktop/ui/orionAudio";
+import { ByteAndCircuitShopModal } from "../world/ui/ByteAndCircuitShopModal";
+import { HallwayMailboxModal } from "../world/ui/HallwayMailboxModal";
+import { HardwareWorkbenchModal } from "../world/ui/HardwareWorkbenchModal";
 import { PLAYER_BACKPACK_CONTAINER_ID } from "../items/initialItemCatalog";
 import type { DialogueTopicId } from "../narrative/dialogueSeam";
 import {
@@ -63,6 +105,7 @@ import { CrtDesktopModal } from "../presentation/desktop/CrtDesktopModal";
 import { BusStopOverlay } from "../presentation/hud/BusStopOverlay";
 import { GameHud, type HudDrawerKey } from "../presentation/hud/GameHud";
 import { GraphicsSettingsPanel } from "../presentation/hud/GraphicsSettingsPanel";
+import { OpenBackpackModal } from "../presentation/hud/OpenBackpackModal";
 import {
   SceneContextMenuLayer,
   type SceneDotHotspot,
@@ -272,12 +315,52 @@ export function App() {
   const [hud, setHud] = useState<HudProjection | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<HudDrawerKey | null>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
-  const [desktopByTerminal, setDesktopByTerminal] = useState<
-    Record<string, DesktopState>
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [mailboxOpen, setMailboxOpen] = useState(false);
+  const [byteShopOpen, setByteShopOpen] = useState(false);
+  const [orionOsByTerminal, setOrionOsByTerminal] = useState<
+    Record<string, OrionOsState>
   >(() => ({
-    terminal_home_desk: createInitialDesktopState("on"),
-    terminal_school_library: createInitialDesktopState("on"),
+    terminal_home_desk: createInitialOrionOsState(
+      "terminal_home_desk",
+      "Room 206 Desk PC",
+      "personal",
+      "orion50",
+      createHomeStarterHardware(),
+    ),
+    terminal_school_library: createInitialOrionOsState(
+      "terminal_school_library",
+      "Ridge Library Terminal #2",
+      "public",
+      "orion48",
+      createLibraryTerminalHardware(),
+    ),
   }));
+  const [ownedHardwareParts, setOwnedHardwareParts] = useState<
+    readonly OwnedHardwarePart[]
+  >(() => [
+    {
+      ownedId: "owned_seed_luca_cd",
+      partId: "hw_disc_luca_mix",
+      acquiredDay: 1,
+      source: "gift",
+    },
+  ]);
+  const [hallwayMailbox, setHallwayMailbox] = useState<HallwayMailboxState>(
+    () => createInitialHallwayMailboxState(),
+  );
+  const [internetWorld, setInternetWorld] = useState<InternetWorldState>(() =>
+    createInitialInternetWorldState(),
+  );
+  const [pulseRuntime, setPulseRuntime] = useState<PulseRuntimeState>(() =>
+    createInitialPulseRuntimeState(),
+  );
+  const [emailState, setEmailState] = useState<EmailClientState>(() =>
+    createInitialEmailState(),
+  );
+  const ownedPartSeqRef = useRef(1);
+  const desktopOpenRef = useRef(false);
+  const [crtHddBusy, setCrtHddBusy] = useState(false);
   const [pcFleet, setPcFleet] = useState<PcFleetState>(() =>
     createInitialPcFleetState(450),
   );
@@ -329,9 +412,13 @@ export function App() {
     void preloadTownMapAsset();
   }, []);
 
+  useEffect(() => {
+    desktopOpenRef.current = desktopOpen;
+  }, [desktopOpen]);
+
   // Sync Desk PC mutable prop state with actual Home Desk OS power state
   useEffect(() => {
-    const deskPower = desktopByTerminal.terminal_home_desk?.power ?? "on";
+    const deskPower = orionOsByTerminal.terminal_home_desk?.power ?? "on";
     const targetTag = deskPower === "on" ? "powered_on" : "powered_off";
     setMutableProps((prev) => {
       if (prev.propsById.prop_home_desk_pc?.stateTag === targetTag) {
@@ -339,7 +426,7 @@ export function App() {
       }
       return updateMutablePropState(prev, "prop_home_desk_pc", targetTag);
     });
-  }, [desktopByTerminal.terminal_home_desk?.power]);
+  }, [orionOsByTerminal.terminal_home_desk?.power]);
 
   const handleToggleRoomProp = useCallback(
     (propId: string, onTag: string, offTag: string): void => {
@@ -376,11 +463,64 @@ export function App() {
     const unsubscribe = client.subscribeHud((projection) => {
       setHud(projection);
       const currentMinute = projection.clock.totalGameMinutes;
+      const currentDay = projection.clock.dayNumber;
       setPcFleet((prev) => advancePcFleetClock(prev, currentMinute));
       const deltaMinutes = currentMinute - lastNeedsMinuteRef.current;
       if (deltaMinutes > 0) {
         lastNeedsMinuteRef.current = currentMinute;
         setPlayerNeeds((prev) => advanceNeedsOverTime(prev, deltaMinutes));
+
+        // Real world-time Orion OS download simulation (continues even while away!)
+        setOrionOsByTerminal((prev) => {
+          const homeRes = advanceOrionDownloads(
+            prev.terminal_home_desk,
+            deltaMinutes,
+            currentMinute,
+            currentDay,
+          );
+          const libRes = advanceOrionDownloads(
+            prev.terminal_school_library,
+            deltaMinutes,
+            currentMinute,
+            currentDay,
+          );
+          if (homeRes.completedFiles.length > 0 || libRes.completedFiles.length > 0) {
+            playOrionSfx("download_done", true);
+          }
+          return {
+            ...prev,
+            terminal_home_desk: homeRes.os,
+            terminal_school_library: libRes.os,
+          };
+        });
+
+        // Business-day courier parcel & physical hallway mailbox letters
+        setHallwayMailbox((prev) => {
+          const res = advanceCourierAndMailboxClock(prev, currentMinute);
+          if (res.newlyDeliveredParcels.length > 0) {
+            setAmbientThought(
+              `A courier dropped off ${res.newlyDeliveredParcels[0].partDisplayName} at your Upper Landing Mailbox!`,
+            );
+          } else if (res.newlyDeliveredLetters.length > 0) {
+            setAmbientThought(
+              `New envelope slipped into Room 206's Upper Landing Mailbox (${res.newlyDeliveredLetters[0].envelopeLabel}).`,
+            );
+          }
+          return res.state;
+        });
+
+        // World-time Pulse Messenger NPC replies & typing indicators
+        setPulseRuntime((prev) => {
+          const res = advancePulseWorldClock(
+            prev,
+            currentMinute,
+            desktopOpenRef.current,
+          );
+          if (res.deliveredCount > 0) {
+            playOrionSfx("pulse_msg", true);
+          }
+          return res.state;
+        });
       }
     });
     client.start();
@@ -606,6 +746,18 @@ export function App() {
         }
         if (wardrobeMirrorOpen) {
           setWardrobeMirrorOpen(false);
+          return;
+        }
+        if (workbenchOpen) {
+          setWorkbenchOpen(false);
+          return;
+        }
+        if (mailboxOpen) {
+          setMailboxOpen(false);
+          return;
+        }
+        if (byteShopOpen) {
+          setByteShopOpen(false);
           return;
         }
         if (screen === "title") {
@@ -1294,16 +1446,6 @@ export function App() {
   };
 
   const places = WORLD_REGISTRY.listPlaces();
-  const placeContainers = useMemo(
-    () =>
-      hud
-        ? hud.inventory.accessibleContainers.filter(
-            (container) => container.ownerKind === "place",
-          )
-        : [],
-    [hud],
-  );
-  const firstPlaceContainer = placeContainers[0] ?? null;
 
   // Physical Proximity Law: Corner Mart shopping is ONLY allowed inside Corner Mart interior
   const insideCornerMart = canAccessFacilityInSpace({
@@ -1426,7 +1568,7 @@ export function App() {
     }
 
     if (activeTerminal) {
-      return [
+      const spots: SceneDotHotspot[] = [
         {
           id: "station_terminal",
           label:
@@ -1439,11 +1581,23 @@ export function App() {
           onPrimaryClick: handleOpenTerminal,
         },
       ];
+      if (activeTerminal.ownership !== "public") {
+        spots.push({
+          id: "station_home_workbench",
+          label: "Open PC Tower Workbench",
+          leftPct: 72,
+          topPct: 60,
+          onPrimaryClick: () => setWorkbenchOpen(true),
+        });
+      }
+      return spots;
     }
 
     if (activeFocus) {
       return [];
     }
+
+    const mailboxCounts = countUnreadMailboxItems(hallwayMailbox);
 
     // Cedarway Motel Room 206 — dot-pins aligned to our original painted room plate
     if (isMotelRoomView) {
@@ -1476,12 +1630,22 @@ export function App() {
                 audioRef.current?.playCue("cue_hotspot_click", "sfx");
                 simulationRef.current?.enterFocus("focus_home_desk");
                 completeObjective("obj_check_pc");
-                const homeTerminal = pcFleet.terminals.terminal_home_desk;
-                if (homeTerminal) {
-                  audioRef.current?.setOsSoundScheme(homeTerminal.hardware.osId);
+                const homeOs = orionOsByTerminal.terminal_home_desk;
+                if (homeOs) {
+                  audioRef.current?.setOsSoundScheme(homeOs.osId);
                   audioRef.current?.playCue("cue_os_boot", "os_ui");
                   setDesktopOpen(true);
                 }
+              },
+            },
+            {
+              id: "desk_workbench",
+              label: "Open PC Tower Workbench",
+              detail: `${ownedHardwareParts.length} spare part(s)`,
+              icon: Wrench,
+              onSelect: () => {
+                setOpenHotspotId(null);
+                setWorkbenchOpen(true);
               },
             },
             {
@@ -1719,9 +1883,12 @@ export function App() {
               },
               {
                 id: "door_walkway",
-                label: "Step Out to Motel Walkway",
+                label:
+                  mailboxCounts.totalBadge > 0
+                    ? `Upper Landing & Mailbox (${mailboxCounts.totalBadge} new)`
+                    : "Step Out to Upper Landing & Mailbox",
                 detail: `${toWalkwayRoute.formattedDistance} · ${toWalkwayRoute.travelMinutes} min`,
-                icon: DoorOpen,
+                icon: Mail,
                 onSelect: () => {
                   beginWalkTransition("place_home", "view_home_hallway");
                 },
@@ -1838,6 +2005,39 @@ export function App() {
           }),
       };
     });
+
+    if (activeView.viewId === "view_home_hallway") {
+      spots.push({
+        id: "hallway_mailbox_station",
+        label:
+          mailboxCounts.totalBadge > 0
+            ? `Room 206 Mailbox & Parcels (${mailboxCounts.totalBadge} new)`
+            : "Room 206 Mailbox & Parcel Rack",
+        leftPct: 48,
+        topPct: 50,
+        primaryGoal: mailboxCounts.uncollectedParcels > 0,
+        onPrimaryClick: () => {
+          audioRef.current?.playCue("cue_hotspot_click", "sfx");
+          setMailboxOpen(true);
+        },
+      });
+    }
+
+    if (activeView.viewId === "view_neighborhood_street") {
+      const byteStatus = getByteAndCircuitShopStatus(hud.clock.totalGameMinutes);
+      spots.push({
+        id: "street_byte_and_circuit",
+        label: byteStatus.isOpen
+          ? "Alderbrook Byte & Circuit (PC Shop · Open)"
+          : "Alderbrook Byte & Circuit (PC Shop · Closed)",
+        leftPct: 54,
+        topPct: 44,
+        onPrimaryClick: () => {
+          audioRef.current?.playCue("cue_hotspot_click", "sfx");
+          setByteShopOpen(true);
+        },
+      });
+    }
 
     if (insideCornerMart) {
       spots.push({
@@ -1979,7 +2179,9 @@ export function App() {
     weather.condition,
     featuredStorylet,
     insideCornerMart,
-    pcFleet.terminals.terminal_home_desk,
+    orionOsByTerminal.terminal_home_desk,
+    ownedHardwareParts.length,
+    hallwayMailbox,
     handleOpenTerminal,
     handleToggleRoomProp,
     handleWorldInteraction,
@@ -2145,16 +2347,27 @@ export function App() {
           />
 
           {activeDrawer === "settings" && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Game Settings">
+            <div
+              className="vn-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Game Settings"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setActiveDrawer(null);
+                }
+              }}
+            >
               <div className="vn-modal-card">
                 <div className="vn-modal-head">
                   <h2>Settings &amp; Accessibility</h2>
                   <button
                     type="button"
-                    className="vn-close-btn"
+                    className="glass-icon-close"
                     onClick={() => setActiveDrawer(null)}
+                    aria-label="Close settings"
                   >
-                    Close
+                    <X size={16} strokeWidth={1.8} />
                   </button>
                 </div>
                 <div className="vn-modal-section">
@@ -2339,6 +2552,10 @@ export function App() {
                     "place_neighborhood",
                     "view_neighborhood_corner_mart",
                   );
+                }}
+                onEnterHardwareShop={() => {
+                  audioRef.current?.playCue("cue_hotspot_click", "sfx");
+                  setByteShopOpen(true);
                 }}
               />
             )}
@@ -2682,118 +2899,344 @@ export function App() {
               />
             )}
 
-          {/* Diegetic 2005 Curved Orion CRT Desktop Modal */}
-          {isDesktopVisible && hud && activeTerminal && activeTerminalId && (
-            <CrtDesktopModal
-              modelLabel={
-                activeTerminal.ownership === "public"
-                  ? "ALDERBROOK LIBRARY TERMINAL #2 · ORION 4.8"
-                  : "CEDARWAY ROOM 206 · ORION 5.0"
-              }
-              isPersonalDesk={activeTerminal.ownership !== "public"}
-              onStepAway={() => setDesktopOpen(false)}
-            >
-              <DesktopShellOverlay
-                state={
-                  desktopByTerminal[activeTerminalId] ??
-                  createInitialDesktopState("on")
-                }
-                formattedTime={hud.clock.formattedTime}
-                currentDay={hud.clock.dayNumber}
-                terminal={activeTerminal}
-                isNetworkConnected={
-                  pcFleet.connectedByTerminalId[activeTerminalId] ?? false
-                }
-                activePageLoad={
-                  pcFleet.activePageLoadByTerminalId[activeTerminalId] ?? null
-                }
-                fleetNotice={pcFleet.lastNotice}
-                weatherLabel={weather.label}
-                currentHour={hud.clock.hour}
-                studentRank={hud.narrative.exam.studentRank}
-                onStateChange={(nextDesktop) =>
-                  setDesktopByTerminal((prev) => ({
-                    ...prev,
-                    [activeTerminalId]: nextDesktop,
-                  }))
-                }
-                onExitDesktop={() => setDesktopOpen(false)}
-                onToggleNetwork={() => {
-                  const currentlyConnected =
-                    pcFleet.connectedByTerminalId[activeTerminalId] ?? false;
-                  const tier =
-                    CONNECTION_TIERS[activeTerminal.hardware.connectionTierId];
-                  if (!currentlyConnected && tier?.requiresDialupHandshake) {
-                    audioRef.current?.playCue("cue_dialup_handshake", "os_ui");
+          {/* Diegetic 2005 Orion OS Desktop Modal (Adapts to Installed CRT / LCD Monitor!) */}
+          {isDesktopVisible && hud && activeTerminal && activeTerminalId && (() => {
+            const activeOs = orionOsByTerminal[activeTerminalId];
+            if (!activeOs) return null;
+            const osProfile = getOsProfile(activeOs.osId);
+            return (
+              <CrtDesktopModal
+                modelLabel={`${activeOs.displayName.toUpperCase()} · ${osProfile.displayName.toUpperCase()} · ${activeOs.hardware.monitor.name.toUpperCase()}`}
+                isPersonalDesk={activeOs.ownership !== "public"}
+                monitorSpec={activeOs.hardware.monitor}
+                hddBusy={crtHddBusy}
+                onStepAway={() => {
+                  if (activeOs.ownership === "public") {
+                    // Public library terminal never keeps Pulse sessions open when you step away
+                    setPulseRuntime((prev) => signOutPulseTerminal(prev, activeTerminalId));
                   }
-                  setPcFleet((prev) =>
-                    currentlyConnected
-                      ? disconnectTerminalNetwork(prev, activeTerminalId)
-                      : connectTerminalNetwork(prev, activeTerminalId),
-                  );
+                  setCrtHddBusy(false);
+                  setDesktopOpen(false);
                 }}
-                onLoginAccount={(handle) =>
-                  setPcFleet((prev) =>
-                    loginTerminalAccount(prev, activeTerminalId, handle),
-                  )
-                }
-                onLogoutAccount={() =>
-                  setPcFleet((prev) =>
-                    logoutTerminalAccount(prev, activeTerminalId),
-                  )
-                }
-                onInstallSoftware={(softwareId) => {
-                  audioRef.current?.playCue("cue_hdd_chirp", "os_ui");
-                  setPcFleet((prev) =>
-                    installSoftwareInFleet(
-                      prev,
-                      activeTerminalId,
-                      softwareId,
-                      hud.clock.totalGameMinutes,
-                    ),
-                  );
-                }}
-                onLaunchSoftware={(softwareId) => {
-                  audioRef.current?.playCue("cue_window_open", "os_ui");
-                  setPcFleet((prev) =>
-                    launchSoftwareInFleet(
-                      prev,
-                      activeTerminalId,
-                      softwareId,
-                      hud.clock.totalGameMinutes,
-                    ),
-                  );
-                }}
-                onStopProcess={(processId) =>
-                  setPcFleet((prev) =>
-                    stopProcessInFleet(prev, activeTerminalId, processId),
-                  )
-                }
-                onQueueDownload={(softwareId) =>
-                  setPcFleet((prev) =>
-                    queueDownloadInFleet(
-                      prev,
-                      activeTerminalId,
-                      softwareId,
-                      hud.clock.totalGameMinutes,
-                    ),
-                  )
-                }
-                onNavigateUrl={(url) =>
-                  setPcFleet((prev) =>
-                    beginPageLoadInFleet(prev, activeTerminalId, url),
-                  )
-                }
-              />
-            </CrtDesktopModal>
-          )}
+              >
+                <OrionDesktopShell
+                  os={activeOs}
+                  onHddActivityChange={setCrtHddBusy}
+                  pulse={pulseRuntime}
+                  internetState={internetWorld}
+                  mailboxState={hallwayMailbox}
+                  emailState={emailState}
+                  formattedTime={hud.clock.formattedTime}
+                  currentDay={hud.clock.dayNumber}
+                  currentGameMinute={hud.clock.totalGameMinutes}
+                  playerPlaceId={hud.activePlaceId ?? "place_home"}
+                  cashCents={hud.cashCents}
+                  weatherLabel={weather.label}
+                  temperatureC={weather.temperatureC}
+                  onUpdateOs={(updater) =>
+                    setOrionOsByTerminal((prev) => ({
+                      ...prev,
+                      [activeTerminalId]: updater(prev[activeTerminalId]),
+                    }))
+                  }
+                  onExitDesktop={() => {
+                    if (activeOs.ownership === "public") {
+                      setPulseRuntime((prev) => signOutPulseTerminal(prev, activeTerminalId));
+                    }
+                    setDesktopOpen(false);
+                  }}
+                  onOrderHardwareOnline={(
+                    seller: CourierSellerKind,
+                    part: HardwareCatalogPart,
+                    priceCents: number,
+                  ) => {
+                    if (hud.cashCents < priceCents) return;
+                    playOrionSfx("cash", activeOs.soundEnabled);
+                    let placedOrderSummary = "";
+                    setHallwayMailbox((prev) => {
+                      const res = placeOnlineHardwareOrder(prev, {
+                        seller,
+                        partId: part.partId,
+                        priceCents,
+                        placedGameMinute: hud.clock.totalGameMinutes,
+                      });
+                      placedOrderSummary = res.order.etaSummary;
+                      return res.state;
+                    });
+                    simulationRef.current?.adjustCash(
+                      -priceCents,
+                      `Ordered ${part.displayName} via ${seller === "techmart" ? "TechMart" : "BidBay"} courier.`,
+                    );
+                    setEmailState((prev) => {
+                      const nextSeq = prev.nextEmailSeq + 1;
+                      const emailId = `email_order_${nextSeq}`;
+                      return {
+                        ...prev,
+                        nextEmailSeq: nextSeq,
+                        selectedEmailId: emailId,
+                        messages: [
+                          {
+                            emailId,
+                            folder: "inbox",
+                            fromLabel: seller === "techmart" ? "TechMart Direct" : "BidBay Alderbrook",
+                            toLabel: "Room 206 Student",
+                            subject: `Order Confirmed: ${part.displayName}`,
+                            body: `Thank you for your order!\n\nItem: ${part.displayName}\nTotal Paid: $${(priceCents / 100).toFixed(2)}\nEstimated Courier Delivery: ${placedOrderSummary}\nDrop-off: Cedarway Motel Room 206 Upper Landing Mailbox & Parcel Rack.\n\nRemember to shut down your PC before opening the tower to install internal components!`,
+                            dayNumber: hud.clock.dayNumber,
+                            read: false,
+                          },
+                          ...prev.messages,
+                        ],
+                      };
+                    });
+                  }}
+                  onReplyNightBoard={(threadId, choiceId) => {
+                    const thread = INITIAL_NIGHTBOARD_THREADS.find(
+                      (t) => t.threadId === threadId,
+                    );
+                    const choice = thread?.replyChoices.find(
+                      (c) => c.choiceId === choiceId,
+                    );
+                    if (!choice) return;
+                    setInternetWorld((prev) => {
+                      const existing = prev.nightBoardPostsByThread[threadId] ?? [];
+                      if (existing.some((p) => p.postId === `user_${choiceId}`)) {
+                        return prev;
+                      }
+                      const userPost = {
+                        postId: `user_${choiceId}`,
+                        handle: pulseRuntime.account.handle || "room206_senior",
+                        roleBadge: "Alderbrook High '05",
+                        dateLabel: `Day ${hud.clock.dayNumber} · ${hud.clock.formattedTime}`,
+                        body: choice.postBody,
+                        signature: "posted from Cedarway Room 206",
+                      };
+                      const nextPosts = choice.followUpPost
+                        ? [...existing, userPost, choice.followUpPost]
+                        : [...existing, userPost];
+                      return {
+                        ...prev,
+                        nightBoardPostsByThread: {
+                          ...prev.nightBoardPostsByThread,
+                          [threadId]: nextPosts,
+                        },
+                      };
+                    });
+                  }}
+                  onSignMyPlaceGuestbook={(slug, choiceId) => {
+                    const profile = MYPLACE_PROFILES.find((p) => p.slug === slug);
+                    const choice = profile?.guestbookChoices.find(
+                      (c) => c.choiceId === choiceId,
+                    );
+                    if (!choice) return;
+                    setInternetWorld((prev) => {
+                      const existing = prev.myPlaceCommentsBySlug[slug] ?? [];
+                      if (existing.some((c) => c.commentId === `user_${choiceId}`)) {
+                        return prev;
+                      }
+                      return {
+                        ...prev,
+                        myPlaceCommentsBySlug: {
+                          ...prev.myPlaceCommentsBySlug,
+                          [slug]: [
+                            {
+                              commentId: `user_${choiceId}`,
+                              author: pulseRuntime.account.handle || "room206_senior",
+                              dateLabel: `Day ${hud.clock.dayNumber}`,
+                              text: choice.text,
+                            },
+                            ...existing,
+                          ],
+                        },
+                      };
+                    });
+                  }}
+                  onCompleteFreelanceGig={(gigId) => {
+                    const gig = INITIAL_FREELANCE_GIGS.find((g) => g.gigId === gigId);
+                    if (!gig || internetWorld.completedGigIds.includes(gigId)) return;
+                    playOrionSfx("cash", activeOs.soundEnabled);
+                    setInternetWorld((prev) => ({
+                      ...prev,
+                      completedGigIds: [...prev.completedGigIds, gigId],
+                    }));
+                    simulationRef.current?.advanceClockMinutes(35);
+                    simulationRef.current?.adjustCash(
+                      gig.payCents,
+                      `Completed GigBoard brief "${gig.title}" (+$${(gig.payCents / 100).toFixed(2)}).`,
+                    );
+                  }}
+                  onGoldNetBuy={(gramsHundredths) => {
+                    const res = buyGoldNetGrams(
+                      internetWorld.goldNet,
+                      gramsHundredths,
+                      hud.clock.dayNumber,
+                    );
+                    if (hud.cashCents < res.costCents) return;
+                    playOrionSfx("cash", activeOs.soundEnabled);
+                    setInternetWorld((prev) => ({ ...prev, goldNet: res.next }));
+                    simulationRef.current?.adjustCash(
+                      -res.costCents,
+                      `Bought ${(gramsHundredths / 100).toFixed(2)}g on GoldNet.`,
+                    );
+                  }}
+                  onGoldNetSell={(gramsHundredths) => {
+                    const res = sellGoldNetGrams(
+                      internetWorld.goldNet,
+                      gramsHundredths,
+                      hud.clock.dayNumber,
+                    );
+                    if (res.proceedsCents <= 0) return;
+                    playOrionSfx("cash", activeOs.soundEnabled);
+                    setInternetWorld((prev) => ({ ...prev, goldNet: res.next }));
+                    simulationRef.current?.adjustCash(
+                      res.proceedsCents,
+                      `Sold ${(gramsHundredths / 100).toFixed(2)}g on GoldNet (+$${(res.proceedsCents / 100).toFixed(2)}).`,
+                    );
+                  }}
+                  onSelectEmail={(emailId) =>
+                    setEmailState((prev) => ({
+                      ...prev,
+                      selectedEmailId: emailId,
+                      messages: prev.messages.map((m) =>
+                        m.emailId === emailId ? { ...m, read: true } : m,
+                      ),
+                    }))
+                  }
+                  onSendEmail={(to, subject, body) =>
+                    setEmailState((prev) => {
+                      const seq = prev.nextEmailSeq + 1;
+                      const emailId = `email_sent_${seq}`;
+                      return {
+                        ...prev,
+                        nextEmailSeq: seq,
+                        selectedEmailId: emailId,
+                        messages: [
+                          {
+                            emailId,
+                            folder: "sent",
+                            fromLabel: to,
+                            toLabel: to,
+                            subject,
+                            body,
+                            dayNumber: hud.clock.dayNumber,
+                            read: true,
+                          },
+                          ...prev.messages,
+                        ],
+                      };
+                    })
+                  }
+                  onPulseRegisterAndSignIn={(handle, displayName) => {
+                    playOrionSfx("pulse_online", activeOs.soundEnabled);
+                    setPulseRuntime((prev) =>
+                      registerAndSignInPulseAccount(
+                        prev,
+                        activeTerminalId,
+                        handle,
+                        displayName,
+                      ),
+                    );
+                  }}
+                  onPulseSignOut={() =>
+                    setPulseRuntime((prev) =>
+                      signOutPulseTerminal(prev, activeTerminalId),
+                    )
+                  }
+                  onPulseSetPresence={(presence: Exclude<PulsePresenceStatus, "offline">) =>
+                    setPulseRuntime((prev) => ({
+                      ...prev,
+                      account: { ...prev.account, presence },
+                    }))
+                  }
+                  onPulseSetAwayMessage={(message) =>
+                    setPulseRuntime((prev) => ({
+                      ...prev,
+                      account: { ...prev.account, awayMessage: message },
+                    }))
+                  }
+                  onPulseSelectBuddy={(handle) =>
+                    setPulseRuntime((prev) => ({
+                      ...prev,
+                      activeThreadHandle: handle,
+                      threads: {
+                        ...prev.threads,
+                        [handle]: prev.threads[handle]
+                          ? { ...prev.threads[handle], unreadCount: 0 }
+                          : prev.threads[handle],
+                      },
+                    }))
+                  }
+                  onPulseSendChoice={(handle, choice: PulseChoiceOption) => {
+                    playOrionSfx("click", activeOs.soundEnabled);
+                    setPulseRuntime((prev) => {
+                      const res = sendAuthoredPulseChoice(
+                        prev,
+                        handle,
+                        choice,
+                        hud.clock.totalGameMinutes,
+                        hud.activePlaceId ?? "place_home",
+                      );
+                      return res.state;
+                    });
+                  }}
+                  onPulseAddBuddy={(handle) => {
+                    let result = { ok: false, message: "Unable to add buddy." };
+                    setPulseRuntime((prev) => {
+                      const res = addPulseBuddyByHandle(prev, handle);
+                      result = { ok: res.ok, message: res.message };
+                      return res.state;
+                    });
+                    if (result.ok) {
+                      playOrionSfx("pulse_online", activeOs.soundEnabled);
+                    }
+                    return result;
+                  }}
+                  onPulsePostRoomChoice={(roomId, choiceId) => {
+                    playOrionSfx("pulse_msg", activeOs.soundEnabled);
+                    setPulseRuntime((prev) =>
+                      postPulseRoomChoice(
+                        prev,
+                        roomId,
+                        choiceId,
+                        hud.clock.totalGameMinutes,
+                      ),
+                    );
+                  }}
+                  onDismissPulseToast={() =>
+                    setPulseRuntime((prev) => ({ ...prev, lastNotification: null }))
+                  }
+                />
+              </CrtDesktopModal>
+            );
+          })()}
 
           {/* Pause Overlay */}
           {screen === "paused" && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Pause Menu">
+            <div
+              className="vn-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pause Menu"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setScreen("playing");
+                }
+              }}
+            >
               <div className="vn-modal-card vn-modal-card--compact">
                 <div className="vn-modal-head">
-                  <h2>Paused</h2>
+                  <div>
+                    <span className="vn-modal-eyebrow">Alderbrook · 2005</span>
+                    <h2>Paused</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="glass-icon-close"
+                    onClick={() => setScreen("playing")}
+                    aria-label="Resume game"
+                  >
+                    <X size={16} strokeWidth={1.8} />
+                  </button>
                 </div>
                 <div className="vn-pause-actions">
                   <button
@@ -2813,7 +3256,7 @@ export function App() {
                     }}
                   >
                     <strong>Settings &amp; Audio</strong>
-                    <span>Accessibility, motion, and volume</span>
+                    <span>Visuals, accessibility, motion, and volume</span>
                   </button>
                   <button
                     type="button"
@@ -2835,7 +3278,7 @@ export function App() {
                     }}
                   >
                     <strong>Save &amp; Title Screen</strong>
-                    <span>Progress is saved in your browser</span>
+                    <span>Progress is saved locally in your browser</span>
                   </button>
                 </div>
               </div>
@@ -2844,20 +3287,54 @@ export function App() {
 
           {/* Journal Drawer */}
           {activeDrawer === "journal" && hud && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Daily Journal">
+            <div
+              className="vn-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Daily Journal"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setActiveDrawer(null);
+                }
+              }}
+            >
               <div className="vn-modal-card">
                 <div className="vn-modal-head">
-                  <h2>
-                    {`Senior Year Journal (${objectiveProgress.completed}/${objectiveProgress.total})`}
-                  </h2>
+                  <div>
+                    <span className="vn-modal-eyebrow">
+                      {`${hud.clock.formattedDay} · ${objectiveProgress.completed}/${objectiveProgress.total} Complete`}
+                    </span>
+                    <h2>Senior Year Journal</h2>
+                  </div>
                   <button
                     type="button"
-                    className="vn-close-btn"
+                    className="glass-icon-close"
                     onClick={() => setActiveDrawer(null)}
+                    aria-label="Close journal"
                   >
-                    Close
+                    <X size={16} strokeWidth={1.8} />
                   </button>
                 </div>
+
+                <div className="vn-journal-progress">
+                  <div className="vn-journal-progress__bar">
+                    <div
+                      className="vn-journal-progress__fill"
+                      style={{
+                        width: `${
+                          objectiveProgress.total > 0
+                            ? Math.round(
+                                (objectiveProgress.completed /
+                                  objectiveProgress.total) *
+                                  100,
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
                 <div className="vn-modal-section">
                   <h3>Day 1 Checklist</h3>
                   <ul className="vn-journal-list">
@@ -2881,10 +3358,12 @@ export function App() {
                     ))}
                   </ul>
                 </div>
+
                 <div className="vn-modal-section">
                   <h3>{`${hud.motelLease.motelName} · ${hud.motelLease.roomLabel} Lease`}</h3>
                   <div className="vn-journal-stats">
                     <span>{`Weekly Rate: ${formatCurrencyCents(hud.motelLease.weeklyRentCents)}`}</span>
+                    <span aria-hidden="true">·</span>
                     <span>
                       {`Status: ${
                         hud.motelLease.status === "overdue"
@@ -2894,6 +3373,7 @@ export function App() {
                             : `Paid · Next Due Day ${hud.motelLease.nextDueDay}`
                       }`}
                     </span>
+                    <span aria-hidden="true">·</span>
                     <span>{`Weeks Paid: ${hud.motelLease.weeksPaidCount}`}</span>
                   </div>
                   {activePlace?.placeId === "place_home" ? (
@@ -2923,13 +3403,57 @@ export function App() {
                 </div>
 
                 <div className="vn-modal-section">
-                  <h3>Academic &amp; Needs</h3>
+                  <h3>Academic &amp; Wellbeing</h3>
+                  <div className="vn-needs-grid">
+                    <div className="vn-need-meter">
+                      <div className="vn-need-meter__row">
+                        <span>Energy</span>
+                        <strong>{`${Math.round(hud.activities.energy)}%`}</strong>
+                      </div>
+                      <div className="vn-need-meter__track">
+                        <div
+                          className="vn-need-meter__fill vn-need-meter__fill--sage"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, Math.round(hud.activities.energy)))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="vn-need-meter">
+                      <div className="vn-need-meter__row">
+                        <span>Satiety</span>
+                        <strong>{`${Math.round(playerNeeds.hunger)}%`}</strong>
+                      </div>
+                      <div className="vn-need-meter__track">
+                        <div
+                          className="vn-need-meter__fill vn-need-meter__fill--amber"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, Math.round(playerNeeds.hunger)))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="vn-need-meter">
+                      <div className="vn-need-meter__row">
+                        <span>Stress</span>
+                        <strong>{`${Math.round(playerNeeds.stress)}%`}</strong>
+                      </div>
+                      <div className="vn-need-meter__track">
+                        <div
+                          className="vn-need-meter__fill vn-need-meter__fill--danger"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, Math.round(playerNeeds.stress)))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
                   <div className="vn-journal-stats">
                     <span>{`Exam: ${examBadge}`}</span>
-                    <span>{`Energy: ${Math.round(hud.activities.energy)}%`}</span>
-                    <span>{`Hunger: ${Math.round(playerNeeds.hunger)}%`}</span>
-                    <span>{`Stress: ${Math.round(playerNeeds.stress)}%`}</span>
+                    <span aria-hidden="true">·</span>
                     <span>{`Mood: ${semanticMood.label}`}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{`Study Efficiency: ${Math.round(semanticMood.studyEfficiencyMultiplier * 100)}%`}</span>
                   </div>
                 </div>
               </div>
@@ -2938,7 +3462,17 @@ export function App() {
 
           {/* Character Profile */}
           {activeDrawer === "character" && hud && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Character Creator">
+            <div
+              className="vn-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Character Creator"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setActiveDrawer(null);
+                }
+              }}
+            >
               <div className="vn-modal-card vn-modal-card--wide">
                 <CharacterCreatorPanel
                   initialDraft={{
@@ -3020,16 +3554,30 @@ export function App() {
 
           {/* Local Actions & Proximity Shop */}
           {activeDrawer === "actions" && hud && activePlace && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Local Actions">
+            <div
+              className="vn-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Local Actions"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setActiveDrawer(null);
+                }
+              }}
+            >
               <div className="vn-modal-card">
                 <div className="vn-modal-head">
-                  <h2>{`${activeView?.label ?? activePlace.displayName} — Local Actions`}</h2>
+                  <div>
+                    <span className="vn-modal-eyebrow">{activePlace.displayName}</span>
+                    <h2>{`${activeView?.label ?? activePlace.displayName} · Local Actions`}</h2>
+                  </div>
                   <button
                     type="button"
-                    className="vn-close-btn"
+                    className="glass-icon-close"
                     onClick={() => setActiveDrawer(null)}
+                    aria-label="Close local actions"
                   >
-                    Close
+                    <X size={16} strokeWidth={1.8} />
                   </button>
                 </div>
 
@@ -3257,6 +3805,21 @@ export function App() {
                               : "Switched Off"}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          className="vn-action-btn"
+                          onClick={() => {
+                            setActiveDrawer(null);
+                            setMailboxOpen(true);
+                          }}
+                        >
+                          <strong>Room 206 Mailbox &amp; Parcels</strong>
+                          <span>
+                            {countUnreadMailboxItems(hallwayMailbox).totalBadge > 0
+                              ? `${countUnreadMailboxItems(hallwayMailbox).totalBadge} waiting`
+                              : "Check letters & deliveries"}
+                          </span>
+                        </button>
                       </div>
                     </div>
                   )}
@@ -3336,149 +3899,45 @@ export function App() {
             </div>
           )}
 
-          {/* Backpack & Storage */}
+          {/* Tactile Open Backpack & Nearby Physical Storage */}
           {activeDrawer === "bag" && hud && activePlace && (
-            <div className="vn-modal-backdrop" role="dialog" aria-label="Backpack and Storage">
-              <div className="vn-modal-card">
-                <div className="vn-modal-head">
-                  <h2>Backpack &amp; Room Storage</h2>
-                  <button
-                    type="button"
-                    className="vn-close-btn"
-                    onClick={() => setActiveDrawer(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                {hud.activities.inTransitParcelCount > 0 && (
-                  <p className="vn-modal-note">
-                    {`Parcels in transit: ${hud.activities.inTransitParcelCount} (ETA ${hud.activities.nextParcelEtaMinutes ?? 0}m)`}
-                  </p>
-                )}
-
-                {hud.inventory.accessibleContainers.map((container) => (
-                  <div key={container.containerId} className="vn-modal-section">
-                    <h3>{`${container.displayName} (${container.items.length}/${container.maxItems})`}</h3>
-                    {container.items.length === 0 ? (
-                      <p className="vn-modal-note">Empty</p>
-                    ) : (
-                      <div className="vn-item-list">
-                        {container.items.map((item) => (
-                          <div key={item.instanceId} className="vn-item-row">
-                            <span>{item.displayName}</span>
-                            <div className="vn-item-actions">
-                              {container.ownerKind === "player_carried" ? (
-                                <>
-                                  {item.consumable && (
-                                    <button
-                                      type="button"
-                                      className="vn-mini-btn"
-                                      onClick={() => {
-                                        setPlayerNeeds((prev) =>
-                                          applyNeedsDelta(prev, {
-                                            hunger: 28,
-                                            stress: -6,
-                                          }),
-                                        );
-                                        simulationRef.current?.disposeItem(
-                                          item.instanceId,
-                                          "consumed",
-                                        );
-                                      }}
-                                    >
-                                      Use
-                                    </button>
-                                  )}
-                                  {firstPlaceContainer && (
-                                    <button
-                                      type="button"
-                                      className="vn-mini-btn"
-                                      onClick={() =>
-                                        simulationRef.current?.moveItem(
-                                          item.instanceId,
-                                          {
-                                            kind: "container",
-                                            containerId:
-                                              firstPlaceContainer.containerId,
-                                          },
-                                        )
-                                      }
-                                    >
-                                      Store
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="vn-mini-btn"
-                                    onClick={() =>
-                                      simulationRef.current?.moveItem(
-                                        item.instanceId,
-                                        {
-                                          kind: "place",
-                                          placeId: activePlace.placeId,
-                                          viewId:
-                                            hud.activeViewId ??
-                                            activePlace.defaultViewId,
-                                        },
-                                      )
-                                    }
-                                  >
-                                    Drop
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="vn-mini-btn"
-                                  onClick={() =>
-                                    simulationRef.current?.moveItem(
-                                      item.instanceId,
-                                      {
-                                        kind: "container",
-                                        containerId:
-                                          PLAYER_BACKPACK_CONTAINER_ID,
-                                      },
-                                    )
-                                  }
-                                >
-                                  Take
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-
-                {hud.inventory.placeItems.length > 0 && (
-                  <div className="vn-modal-section">
-                    <h3>On Ground / Desk</h3>
-                    <div className="vn-item-list">
-                      {hud.inventory.placeItems.map((item) => (
-                        <div key={item.instanceId} className="vn-item-row">
-                          <span>{item.displayName}</span>
-                          <button
-                            type="button"
-                            className="vn-mini-btn"
-                            onClick={() =>
-                              simulationRef.current?.moveItem(item.instanceId, {
-                                kind: "container",
-                                containerId: PLAYER_BACKPACK_CONTAINER_ID,
-                              })
-                            }
-                          >
-                            Take
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <OpenBackpackModal
+              inventory={hud.inventory}
+              activePlaceDisplayName={activePlace.displayName}
+              activeViewLabel={activeView?.label ?? null}
+              cashCents={hud.cashCents}
+              inTransitParcelCount={hud.activities.inTransitParcelCount}
+              nextParcelEtaMinutes={hud.activities.nextParcelEtaMinutes}
+              onUseItem={(instanceId) => {
+                setPlayerNeeds((prev) =>
+                  applyNeedsDelta(prev, {
+                    hunger: 28,
+                    stress: -6,
+                  }),
+                );
+                simulationRef.current?.disposeItem(instanceId, "consumed");
+              }}
+              onStoreItem={(instanceId, containerId) => {
+                simulationRef.current?.moveItem(instanceId, {
+                  kind: "container",
+                  containerId,
+                });
+              }}
+              onDropItem={(instanceId) => {
+                simulationRef.current?.moveItem(instanceId, {
+                  kind: "place",
+                  placeId: activePlace.placeId,
+                  viewId: hud.activeViewId ?? activePlace.defaultViewId,
+                });
+              }}
+              onTakeItem={(instanceId) => {
+                simulationRef.current?.moveItem(instanceId, {
+                  kind: "container",
+                  containerId: PLAYER_BACKPACK_CONTAINER_ID,
+                });
+              }}
+              onClose={() => setActiveDrawer(null)}
+            />
           )}
 
           {/* Settings — right-docked translucent drawer so live scene updates stay visible */}
@@ -3486,17 +3945,27 @@ export function App() {
             <div
               className="vn-modal-backdrop vn-modal-backdrop--side"
               role="dialog"
+              aria-modal="true"
               aria-label="Game Settings"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setActiveDrawer(null);
+                }
+              }}
             >
               <div className="vn-modal-card vn-modal-card--settings">
                 <div className="vn-modal-head">
-                  <h2>Settings &amp; Visuals</h2>
+                  <div>
+                    <span className="vn-modal-eyebrow">Live Stage &amp; Preferences</span>
+                    <h2>Settings &amp; Visuals</h2>
+                  </div>
                   <button
                     type="button"
-                    className="vn-close-btn"
+                    className="glass-icon-close"
                     onClick={() => setActiveDrawer(null)}
+                    aria-label="Close settings"
                   >
-                    Close
+                    <X size={16} strokeWidth={1.8} />
                   </button>
                 </div>
 
@@ -3660,6 +4129,158 @@ export function App() {
                 />
               );
             })()}
+
+          {/* Physical Room 206 PC Tower Hardware Workbench (Proximity-Gated to Home Room) */}
+          {workbenchOpen && activePlace?.placeId === "place_home" && hud && (
+            <HardwareWorkbenchModal
+              hardware={orionOsByTerminal.terminal_home_desk.hardware}
+              powerState={orionOsByTerminal.terminal_home_desk.power}
+              ownedParts={ownedHardwareParts}
+              onPowerOffPc={() => {
+                setOrionOsByTerminal((prev) => ({
+                  ...prev,
+                  terminal_home_desk: {
+                    ...prev.terminal_home_desk,
+                    power: "off",
+                    networkConnected: false,
+                  },
+                }));
+              }}
+              onInstallPart={(ownedId, replaceRamSlotIndex) => {
+                const owned = ownedHardwareParts.find((p) => p.ownedId === ownedId);
+                if (!owned) {
+                  return { ok: false, message: "Part not found in inventory." };
+                }
+                const homeOs = orionOsByTerminal.terminal_home_desk;
+                const result = installHardwarePartIntoPc(
+                  homeOs.hardware,
+                  owned.partId,
+                  homeOs.power === "off" ? "off" : "on",
+                  replaceRamSlotIndex,
+                );
+                if (!result.ok) {
+                  playOrionSfx("error", homeOs.soundEnabled);
+                  return { ok: false, message: result.reason };
+                }
+                playOrionSfx("cd_spin", homeOs.soundEnabled);
+                setOrionOsByTerminal((prev) => ({
+                  ...prev,
+                  terminal_home_desk: {
+                    ...prev.terminal_home_desk,
+                    hardware: result.hardware,
+                  },
+                }));
+                setOwnedHardwareParts((prev) => {
+                  const withoutInstalled = prev.filter((p) => p.ownedId !== ownedId);
+                  if (result.returnedPartId) {
+                    ownedPartSeqRef.current += 1;
+                    return [
+                      ...withoutInstalled,
+                      {
+                        ownedId: `owned_ret_${ownedPartSeqRef.current}`,
+                        partId: result.returnedPartId,
+                        acquiredDay: hud.clock.dayNumber,
+                        source: "removed_from_pc",
+                      },
+                    ];
+                  }
+                  return withoutInstalled;
+                });
+                return { ok: true, message: result.summary };
+              }}
+              onEjectDisc={() => {
+                const homeOs = orionOsByTerminal.terminal_home_desk;
+                const res = ejectInsertedDiscFromPc(homeOs.hardware);
+                if (!res.ejectedPartId) return;
+                setOrionOsByTerminal((prev) => ({
+                  ...prev,
+                  terminal_home_desk: {
+                    ...prev.terminal_home_desk,
+                    hardware: res.hardware,
+                  },
+                }));
+                ownedPartSeqRef.current += 1;
+                setOwnedHardwareParts((prev) => [
+                  ...prev,
+                  {
+                    ownedId: `owned_eject_${ownedPartSeqRef.current}`,
+                    partId: res.ejectedPartId!,
+                    acquiredDay: hud.clock.dayNumber,
+                    source: "removed_from_pc",
+                  },
+                ]);
+              }}
+              onBootPc={() => {
+                setOrionOsByTerminal((prev) => ({
+                  ...prev,
+                  terminal_home_desk: {
+                    ...prev.terminal_home_desk,
+                    power: "on",
+                  },
+                }));
+                simulationRef.current?.enterFocus("focus_home_desk");
+                setDesktopOpen(true);
+              }}
+              onClose={() => setWorkbenchOpen(false)}
+            />
+          )}
+
+          {/* Physical Cedarway Motel Upper Landing Mailbox & Parcel Rack (Proximity-Gated to Hallway) */}
+          {mailboxOpen &&
+            activePlace?.placeId === "place_home" &&
+            activeView?.viewId === "view_home_hallway" &&
+            hud && (
+              <HallwayMailboxModal
+                mailbox={hallwayMailbox}
+                onCollectParcel={(parcelId) => {
+                  const res = collectParcelFromMailbox(hallwayMailbox, parcelId);
+                  setHallwayMailbox(res.state);
+                  if (res.collectedParcel) {
+                    ownedPartSeqRef.current += 1;
+                    setOwnedHardwareParts((prev) => [
+                      ...prev,
+                      {
+                        ownedId: `owned_parcel_${ownedPartSeqRef.current}`,
+                        partId: res.collectedParcel!.partId,
+                        acquiredDay: hud.clock.dayNumber,
+                        source: "techmart_parcel",
+                      },
+                    ]);
+                  }
+                }}
+                onReadLetter={(letterId) =>
+                  setHallwayMailbox((prev) => markMailboxLetterRead(prev, letterId))
+                }
+                onClose={() => setMailboxOpen(false)}
+              />
+            )}
+
+          {/* Physical Walk-In Alderbrook Byte & Circuit PC Shop (Proximity-Gated to Alder Ave.) */}
+          {byteShopOpen && activePlace?.placeId === "place_neighborhood" && hud && (
+            <ByteAndCircuitShopModal
+              currentGameMinute={hud.clock.totalGameMinutes}
+              cashCents={hud.cashCents}
+              onBuyPartInPerson={(part) => {
+                if (hud.cashCents < part.retailPriceCents) return;
+                audioRef.current?.playCue("cue_cash_register", "sfx");
+                ownedPartSeqRef.current += 1;
+                setOwnedHardwareParts((prev) => [
+                  ...prev,
+                  {
+                    ownedId: `owned_shop_${ownedPartSeqRef.current}`,
+                    partId: part.partId,
+                    acquiredDay: hud.clock.dayNumber,
+                    source: "byte_and_circuit",
+                  },
+                ]);
+                simulationRef.current?.adjustCash(
+                  -part.retailPriceCents,
+                  `Bought ${part.displayName} in person at Alderbrook Byte & Circuit.`,
+                );
+              }}
+              onClose={() => setByteShopOpen(false)}
+            />
+          )}
         </>
       )}
 

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   BedDouble,
   BookOpen,
   Bus,
+  Clock,
   CloudRain,
   Coffee,
+  Compass,
   Footprints,
   GraduationCap,
   MapPin,
@@ -129,7 +132,10 @@ const ALDERBROOK_MAP_PINS: readonly MapPinSpec[] = [
     pinId: "pin_mart",
     placeId: "place_neighborhood",
     viewId: "view_neighborhood_corner_mart",
-    matchingViewIds: ["view_neighborhood_corner_mart", "view_neighborhood_street"],
+    matchingViewIds: [
+      "view_neighborhood_corner_mart",
+      "view_neighborhood_street",
+    ],
     label: "Cedar Corner Market",
     district: "Old Brick Row",
     leftPct: 36.2,
@@ -291,6 +297,36 @@ function renderPhaseIcon(
   return <Sun size={14} strokeWidth={1.8} aria-hidden="true" />;
 }
 
+function buildCurvedRouteGeometry(from: MapPinSpec, to: MapPinSpec): {
+  readonly pathD: string;
+  readonly midX: number;
+  readonly midY: number;
+} {
+  const dx = to.leftPct - from.leftPct;
+  const dy = to.topPct - from.topPct;
+  const dist = Math.hypot(dx, dy) || 1;
+  // Gentle upward arc offset perpendicular to the segment
+  const lift = Math.min(10, Math.max(3.5, dist * 0.16));
+  const nx = -dy / dist;
+  const ny = dx / dist;
+  const sign = ny < 0 ? 1 : -1;
+  const cx = (from.leftPct + to.leftPct) * 0.5 + nx * lift * sign * 0.55;
+  const cy = (from.topPct + to.topPct) * 0.5 - Math.abs(lift * 0.65);
+
+  const clampedCx = Math.max(8, Math.min(92, cx));
+  const clampedCy = Math.max(10, Math.min(90, cy));
+
+  // Quadratic Bezier midpoint at t = 0.5
+  const midX = 0.25 * from.leftPct + 0.5 * clampedCx + 0.25 * to.leftPct;
+  const midY = 0.25 * from.topPct + 0.5 * clampedCy + 0.25 * to.topPct;
+
+  return {
+    pathD: `M ${from.leftPct.toFixed(2)} ${from.topPct.toFixed(2)} Q ${clampedCx.toFixed(2)} ${clampedCy.toFixed(2)} ${to.leftPct.toFixed(2)} ${to.topPct.toFixed(2)}`,
+    midX,
+    midY,
+  };
+}
+
 export interface TownMapModalProps {
   readonly places: readonly PlaceDefinition[];
   readonly activePlaceId: string | null;
@@ -300,14 +336,18 @@ export interface TownMapModalProps {
   readonly weather: WeatherCondition;
   readonly weatherLabel: string;
   readonly busDepartures: readonly BusDepartureQuote[];
-  readonly onTravel: (placeId: string, viewId: string, travelMinutes: number) => void;
+  readonly onTravel: (
+    placeId: string,
+    viewId: string,
+    travelMinutes: number,
+  ) => void;
   readonly onTakeBus: (quote: BusDepartureQuote) => void;
   readonly onClose: () => void;
 }
 
 /**
- * Interactive hand-painted Alderbrook Town Map with live 24-hour time-of-day
- * lighting, glowing night landmarks, and eager preloading.
+ * Full-bleed interactive Alderbrook Town Map with live 24-hour time-of-day
+ * lighting, glowing night landmarks, animated route curves, and floating glass inspector.
  */
 export function TownMapModal({
   places,
@@ -323,6 +363,7 @@ export function TownMapModal({
   onClose,
 }: TownMapModalProps) {
   const [plateReady, setPlateReady] = useState<boolean>(townMapDecoded);
+  const [hoveredPinId, setHoveredPinId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!townMapDecoded) {
@@ -330,26 +371,30 @@ export function TownMapModal({
     }
   }, []);
 
-  const [selectedPinId, setSelectedPinId] = useState<string>(() => {
+  const currentPin: MapPinSpec = useMemo(() => {
     const exact = ALDERBROOK_MAP_PINS.find(
       (pin) =>
         pin.placeId === activePlaceId &&
         activeViewId !== null &&
         pin.viewId === activeViewId,
     );
-    if (exact) return exact.pinId;
+    if (exact) return exact;
     const grouped = ALDERBROOK_MAP_PINS.find(
       (pin) =>
         pin.placeId === activePlaceId &&
         activeViewId !== null &&
         (pin.matchingViewIds?.includes(activeViewId) ?? false),
     );
-    if (grouped) return grouped.pinId;
+    if (grouped) return grouped;
     const placeMatch = ALDERBROOK_MAP_PINS.find(
       (pin) => pin.placeId === activePlaceId,
     );
-    return placeMatch?.pinId ?? ALDERBROOK_MAP_PINS[0]!.pinId;
-  });
+    return placeMatch ?? ALDERBROOK_MAP_PINS[0]!;
+  }, [activePlaceId, activeViewId]);
+
+  const [selectedPinId, setSelectedPinId] = useState<string>(
+    () => currentPin.pinId,
+  );
 
   const atmosphere = useMemo(
     () => computeTownMapAtmosphere(totalGameMinutes % 1440, weather),
@@ -392,9 +437,16 @@ export function TownMapModal({
   const selectedPin =
     ALDERBROOK_MAP_PINS.find((pin) => pin.pinId === selectedPinId) ??
     ALDERBROOK_MAP_PINS[0]!;
+  const previewPin =
+    (hoveredPinId
+      ? ALDERBROOK_MAP_PINS.find((pin) => pin.pinId === hoveredPinId)
+      : null) ?? selectedPin;
+
   const selectedEval = pinEvalById.get(selectedPin.pinId)!;
   const selectedRoute = selectedEval.route;
   const selectedAccess = selectedEval.access;
+
+  const previewEval = pinEvalById.get(previewPin.pinId)!;
 
   const isExactLocation = (pin: MapPinSpec): boolean =>
     pin.placeId === activePlaceId &&
@@ -411,258 +463,380 @@ export function TownMapModal({
     activeViewId === "view_neighborhood_bus_stop" ||
     activeViewId === "view_school_entrance";
 
+  const activeRouteCurve = useMemo(() => {
+    if (previewPin.pinId === currentPin.pinId) return null;
+    return buildCurvedRouteGeometry(currentPin, previewPin);
+  }, [currentPin, previewPin]);
+
   return (
     <div
       className="town-map-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="Alderbrook Interactive Town Map"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
-      <div className="town-map-shell">
-        <header className="town-map-header">
-          <div className="town-map-title-group">
-            <h2>Alderbrook Town Map</h2>
-            <span className="town-map-subtitle">
-              {renderPhaseIcon(atmosphere.phase, atmosphere.isRaining)}
-              <span>
-                {`${formattedTime} · ${atmosphere.phaseLabel} · ${weatherLabel} · Press M or Esc to close`}
+      <div className="town-map-shell town-map-shell--fullbleed">
+        {/* Floating Frosted-Glass Top Bar */}
+        <header className="town-map-floating-header">
+          <div className="town-map-title-card">
+            <div className="town-map-title-row">
+              <Compass size={16} strokeWidth={1.8} aria-hidden="true" />
+              <h2>Alderbrook</h2>
+              <span className="town-map-dot-sep" aria-hidden="true">
+                ·
               </span>
-            </span>
+              <span className="town-map-subtitle">
+                {renderPhaseIcon(atmosphere.phase, atmosphere.isRaining)}
+                <span>
+                  {`${formattedTime} · ${atmosphere.phaseLabel} · ${weatherLabel}`}
+                </span>
+              </span>
+            </div>
+            <div className="town-map-legend-line">
+              <span className="town-map-legend-item">
+                <span className="town-map-legend-dot town-map-legend-dot--here" />
+                <span>{`At ${currentPin.label}`}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Click to inspect · Double-click open landmark to walk</span>
+            </div>
           </div>
+
           <button
             type="button"
             className="town-map-close"
             onClick={onClose}
             aria-label="Close town map"
           >
-            <X size={18} strokeWidth={1.8} />
+            <kbd>M</kbd>
+            <X size={16} strokeWidth={1.9} />
           </button>
         </header>
 
-        <div className="town-map-body">
-          <div className="town-map-canvas">
+        {/* Full-Bleed Map Viewport */}
+        <div className="town-map-canvas town-map-canvas--fullbleed">
+          <div
+            className={`town-map-stage town-map-stage--${atmosphere.phase}`}
+          >
+            <img
+              src={alderbrookTownMap}
+              alt="Illustrated map of Alderbrook showing Cedarway Motel, Alder Avenue Transit Stop, Cedar Corner Market, Lantern and Steam Café, Alderbrook High, and Ridge Library"
+              className={
+                plateReady
+                  ? "town-map-plate town-map-plate--ready"
+                  : "town-map-plate"
+              }
+              style={{ filter: atmosphere.plateFilter }}
+              loading="eager"
+              decoding="sync"
+              draggable={false}
+              onLoad={() => setPlateReady(true)}
+            />
+
+            {/* Continuous time-of-day atmospheric color grade */}
             <div
-              className={`town-map-stage town-map-stage--${atmosphere.phase}`}
-            >
-              <img
-                src={alderbrookTownMap}
-                alt="Illustrated map of Alderbrook showing Cedarway Motel, Alder Avenue Transit Stop, Cedar Corner Market, Lantern and Steam Café, Alderbrook High, and Ridge Library"
-                className={
-                  plateReady
-                    ? "town-map-plate town-map-plate--ready"
-                    : "town-map-plate"
-                }
-                style={{ filter: atmosphere.plateFilter }}
-                loading="eager"
-                decoding="sync"
-                draggable={false}
-                onLoad={() => setPlateReady(true)}
-              />
+              className="town-map-atmosphere"
+              style={{ background: atmosphere.tintOverlay }}
+              aria-hidden="true"
+            />
 
-              {/* Continuous time-of-day atmospheric color grade */}
+            {/* Subtle cool moonlight sheen across Alder Creek at night */}
+            {atmosphere.moonShimmerOpacity > 0.02 && (
               <div
-                className="town-map-atmosphere"
-                style={{ background: atmosphere.tintOverlay }}
+                className="town-map-moonlight"
+                style={{ opacity: atmosphere.moonShimmerOpacity }}
                 aria-hidden="true"
               />
+            )}
 
-              {/* Subtle cool moonlight sheen across Alder Creek at night */}
-              {atmosphere.moonShimmerOpacity > 0.02 && (
-                <div
-                  className="town-map-moonlight"
-                  style={{ opacity: atmosphere.moonShimmerOpacity }}
+            {/* Warm glowing streetlamps, motel neon, and lit storefront windows at dusk/night */}
+            {atmosphere.lanternOpacity > 0.02 && (
+              <div className="town-map-lights" aria-hidden="true">
+                {ALDERBROOK_MAP_GLOWS.map((glow) => {
+                  const linkedOpen = glow.linkedPinId
+                    ? (pinEvalById.get(glow.linkedPinId)?.access.isOpenNow ??
+                      true)
+                    : true;
+                  const factor = linkedOpen
+                    ? 1
+                    : (glow.closedDimFactor ?? 0.25);
+                  const finalOpacity = atmosphere.lanternOpacity * factor;
+                  return (
+                    <span
+                      key={glow.id}
+                      className="town-map-glow"
+                      style={{
+                        left: `${glow.leftPct}%`,
+                        top: `${glow.topPct}%`,
+                        width: `${glow.sizePx}px`,
+                        height: `${glow.sizePx}px`,
+                        opacity: finalOpacity,
+                        background: `radial-gradient(circle, ${glow.color} 0%, rgba(255, 178, 96, 0.24) 38%, transparent 72%)`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Subtle rain-mist pass when raining */}
+            {atmosphere.isRaining && (
+              <div className="town-map-rain" aria-hidden="true" />
+            )}
+
+            {/* Edge framing vignette */}
+            <div
+              className="town-map-vignette"
+              style={{ background: atmosphere.vignetteOverlay }}
+              aria-hidden="true"
+            />
+
+            {/* Live Curved Route Vector Overlay */}
+            {activeRouteCurve && (
+              <>
+                <svg
+                  className="town-map-route-svg"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
                   aria-hidden="true"
-                />
-              )}
+                >
+                  <path
+                    d={activeRouteCurve.pathD}
+                    className={
+                      previewEval.access.blocksTravel
+                        ? "town-map-route-glow town-map-route-glow--closed"
+                        : "town-map-route-glow"
+                    }
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d={activeRouteCurve.pathD}
+                    className={
+                      previewEval.access.blocksTravel
+                        ? "town-map-route-dash town-map-route-dash--closed"
+                        : "town-map-route-dash"
+                    }
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
 
-              {/* Warm glowing streetlamps, motel neon, and lit storefront windows at dusk/night */}
-              {atmosphere.lanternOpacity > 0.02 && (
-                <div className="town-map-lights" aria-hidden="true">
-                  {ALDERBROOK_MAP_GLOWS.map((glow) => {
-                    const linkedOpen = glow.linkedPinId
-                      ? (pinEvalById.get(glow.linkedPinId)?.access.isOpenNow ??
-                        true)
-                      : true;
-                    const factor = linkedOpen
-                      ? 1
-                      : (glow.closedDimFactor ?? 0.25);
-                    const finalOpacity = atmosphere.lanternOpacity * factor;
-                    return (
-                      <span
-                        key={glow.id}
-                        className="town-map-glow"
-                        style={{
-                          left: `${glow.leftPct}%`,
-                          top: `${glow.topPct}%`,
-                          width: `${glow.sizePx}px`,
-                          height: `${glow.sizePx}px`,
-                          opacity: finalOpacity,
-                          background: `radial-gradient(circle, ${glow.color} 0%, rgba(255, 178, 96, 0.24) 38%, transparent 72%)`,
-                        }}
-                      />
-                    );
-                  })}
+                <div
+                  className={
+                    previewEval.access.blocksTravel
+                      ? "town-map-route-tag town-map-route-tag--closed"
+                      : "town-map-route-tag"
+                  }
+                  style={{
+                    left: `${activeRouteCurve.midX}%`,
+                    top: `${activeRouteCurve.midY}%`,
+                  }}
+                  aria-hidden="true"
+                >
+                  <Footprints size={11} strokeWidth={2} />
+                  <span>
+                    {`${previewEval.route.formattedDistance} · ${previewEval.route.travelMinutes}m`}
+                  </span>
                 </div>
-              )}
+              </>
+            )}
 
-              {/* Subtle rain-mist pass when raining */}
-              {atmosphere.isRaining && (
-                <div className="town-map-rain" aria-hidden="true" />
-              )}
+            {/* Interactive Landmark Pins */}
+            {ALDERBROOK_MAP_PINS.map((pin) => {
+              const Icon = pin.icon;
+              const isExact = isExactLocation(pin);
+              const isHere = isPinAreaCurrent(pin);
+              const isSelected = pin.pinId === selectedPin.pinId;
+              const evalItem = pinEvalById.get(pin.pinId);
+              const isOpenOnArrival = evalItem?.access.isOpenOnArrival ?? true;
 
-              {/* Edge framing vignette */}
-              <div
-                className="town-map-vignette"
-                style={{ background: atmosphere.vignetteOverlay }}
-                aria-hidden="true"
-              />
+              return (
+                <button
+                  key={pin.pinId}
+                  type="button"
+                  className={[
+                    "town-map-pin",
+                    isHere ? "town-map-pin--here" : "",
+                    isSelected ? "town-map-pin--selected" : "",
+                    !isOpenOnArrival ? "town-map-pin--closed" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  style={{ left: `${pin.leftPct}%`, top: `${pin.topPct}%` }}
+                  onMouseEnter={() => setHoveredPinId(pin.pinId)}
+                  onMouseLeave={() =>
+                    setHoveredPinId((prev) =>
+                      prev === pin.pinId ? null : prev,
+                    )
+                  }
+                  onFocus={() => setHoveredPinId(pin.pinId)}
+                  onBlur={() =>
+                    setHoveredPinId((prev) =>
+                      prev === pin.pinId ? null : prev,
+                    )
+                  }
+                  onClick={() => setSelectedPinId(pin.pinId)}
+                  onDoubleClick={() => {
+                    if (isExact || evalItem?.access.blocksTravel) return;
+                    onTravel(
+                      pin.placeId,
+                      pin.viewId,
+                      evalItem?.route.travelMinutes ?? 5,
+                    );
+                    onClose();
+                  }}
+                >
+                  {isHere && (
+                    <span className="town-map-pin__pulse" aria-hidden="true" />
+                  )}
+                  <span className="town-map-pin__icon">
+                    <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+                  </span>
+                  <span className="town-map-pin__text">
+                    <span className="town-map-pin__label">{pin.label}</span>
+                    {!isExact && evalItem ? (
+                      <span
+                        className={
+                          evalItem.access.isOpenOnArrival
+                            ? "town-map-pin__meta"
+                            : "town-map-pin__meta town-map-pin__meta--closed"
+                        }
+                      >
+                        {`${evalItem.access.shortStatus} · ${evalItem.route.formattedDistance} · ${evalItem.route.travelMinutes}m`}
+                      </span>
+                    ) : (
+                      <span className="town-map-pin__meta town-map-pin__meta--here">
+                        Current Location
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-              {ALDERBROOK_MAP_PINS.map((pin) => {
-                const Icon = pin.icon;
-                const isExact = isExactLocation(pin);
-                const isHere = isPinAreaCurrent(pin);
-                const isSelected = pin.pinId === selectedPin.pinId;
-                const evalItem = pinEvalById.get(pin.pinId);
-                const isOpenOnArrival = evalItem?.access.isOpenOnArrival ?? true;
-
-                return (
-                  <button
-                    key={pin.pinId}
-                    type="button"
-                    className={[
-                      "town-map-pin",
-                      isHere ? "town-map-pin--here" : "",
-                      isSelected ? "town-map-pin--selected" : "",
-                      !isOpenOnArrival ? "town-map-pin--closed" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    style={{ left: `${pin.leftPct}%`, top: `${pin.topPct}%` }}
-                    onClick={() => setSelectedPinId(pin.pinId)}
-                    onDoubleClick={() => {
-                      if (isExact || evalItem?.access.blocksTravel) return;
-                      onTravel(
-                        pin.placeId,
-                        pin.viewId,
-                        evalItem?.route.travelMinutes ?? 5,
-                      );
-                      onClose();
-                    }}
-                  >
-                    <span className="town-map-pin__icon">
-                      <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
-                    </span>
-                    <span className="town-map-pin__text">
-                      <span className="town-map-pin__label">{pin.label}</span>
-                      {!isExact && evalItem && (
-                        <span
-                          className={
-                            evalItem.access.isOpenOnArrival
-                              ? "town-map-pin__meta"
-                              : "town-map-pin__meta town-map-pin__meta--closed"
-                          }
-                        >
-                          {`${evalItem.access.shortStatus} · ${evalItem.route.formattedDistance} · ${evalItem.route.travelMinutes}m`}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
+        {/* Floating Frosted-Glass Destination Inspector Card */}
+        <aside
+          className="town-map-inspector town-map-inspector--floating"
+          aria-label="Selected destination details"
+        >
+          <div className="town-map-inspector__top">
+            <div className="town-map-inspector__eyebrow-row">
+              <span className="town-map-district">{selectedPin.district}</span>
+              <span
+                className={`town-map-status-tag town-map-status-tag--${selectedAccess.tone}`}
+              >
+                {isAlreadyAtSelected ? "Here" : selectedAccess.shortStatus}
+              </span>
             </div>
+            <h3>{selectedPin.label}</h3>
+
+            {/* Open / Closed Status FIRST before route details */}
+            <p
+              className={`town-map-status town-map-status--${selectedAccess.tone}`}
+            >
+              {isAlreadyAtSelected
+                ? `You are here · ${selectedAccess.statusHeadline}`
+                : `${selectedAccess.statusHeadline} · ${selectedAccess.hoursSummary}`}
+            </p>
+            {!isAlreadyAtSelected && selectedAccess.detailReason && (
+              <p className="town-map-status-sub">
+                {selectedAccess.detailReason}
+              </p>
+            )}
+
+            {!isAlreadyAtSelected && (
+              <div className="town-map-route-summary">
+                <span className="town-map-route-metric">
+                  <Footprints size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{selectedRoute.formattedDistance}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="town-map-route-metric">
+                  <Clock size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{`${selectedRoute.travelMinutes} min`}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="town-map-route-metric">
+                  <ArrowRight size={12} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{selectedRoute.arrivalFormatted}</span>
+                </span>
+              </div>
+            )}
+
+            <p className="town-map-blurb">{selectedPin.blurb}</p>
           </div>
 
-          <aside className="town-map-inspector">
-            <div className="town-map-inspector__top">
-              <span className="town-map-district">{selectedPin.district}</span>
-              <h3>{selectedPin.label}</h3>
-
-              {/* Open / Closed Status FIRST before route details */}
-              <p
-                className={`town-map-status town-map-status--${selectedAccess.tone}`}
-              >
+          <div className="town-map-inspector__actions">
+            <button
+              type="button"
+              className="town-map-travel-btn town-map-travel-btn--primary"
+              disabled={isAlreadyAtSelected || selectedAccess.blocksTravel}
+              onClick={() => {
+                onTravel(
+                  selectedPin.placeId,
+                  selectedPin.viewId,
+                  selectedRoute.travelMinutes,
+                );
+                onClose();
+              }}
+            >
+              <Footprints size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>
                 {isAlreadyAtSelected
-                  ? `You are here · ${selectedAccess.statusHeadline}`
-                  : `${selectedAccess.statusHeadline} · ${selectedAccess.hoursSummary}`}
-              </p>
-              {!isAlreadyAtSelected && selectedAccess.detailReason && (
-                <p className="town-map-status-sub">
-                  {selectedAccess.detailReason}
-                </p>
-              )}
+                  ? "Current Location"
+                  : selectedAccess.blocksTravel
+                    ? `${selectedAccess.shortStatus} · Cannot Enter`
+                    : `Walk Here · ${selectedRoute.formattedDistance} · ${selectedRoute.travelMinutes}m`}
+              </span>
+            </button>
 
-              {!isAlreadyAtSelected && (
-                <p className="town-map-route-line">
-                  {`${selectedRoute.formattedDistance} · ${selectedRoute.travelMinutes} min walk · Arrives ${selectedRoute.arrivalFormatted}`}
-                </p>
-              )}
-
-              <p className="town-map-blurb">{selectedPin.blurb}</p>
-            </div>
-
-            <div className="town-map-inspector__actions">
-              <button
-                type="button"
-                className="town-map-travel-btn town-map-travel-btn--primary"
-                disabled={isAlreadyAtSelected || selectedAccess.blocksTravel}
-                onClick={() => {
-                  onTravel(
-                    selectedPin.placeId,
-                    selectedPin.viewId,
-                    selectedRoute.travelMinutes,
+            {isAtPhysicalBusStop && busDepartures.length > 0 && (
+              <div className="town-map-transit">
+                <h4>Live Bus Departures</h4>
+                {busDepartures.map((quote) => {
+                  const busRoute = estimateBusQuoteRoute({
+                    fromPlaceId: activePlaceId,
+                    fromViewId: activeViewId,
+                    quote,
+                    totalGameMinutes,
+                  });
+                  const busAccess = evaluateDestinationAccess({
+                    place: placeById.get(quote.toPlaceId),
+                    viewId: quote.toViewId,
+                    totalGameMinutes,
+                    travelMinutes: quote.totalMinutes,
+                  });
+                  return (
+                    <button
+                      key={`${quote.lineId}_${quote.toStopId}`}
+                      type="button"
+                      className="town-map-travel-btn"
+                      disabled={busAccess.blocksTravel}
+                      onClick={() => {
+                        onTakeBus(quote);
+                        onClose();
+                      }}
+                    >
+                      <Bus size={15} strokeWidth={1.7} aria-hidden="true" />
+                      <span className="town-map-bus-copy">
+                        <strong>{`${quote.lineLabel} → ${quote.toStopLabel}`}</strong>
+                        <small>
+                          {`${busAccess.shortStatus} · ${busRoute.formattedDistance} · ${quote.totalMinutes}m · ${formatCurrencyCents(quote.fareCents)}`}
+                        </small>
+                      </span>
+                    </button>
                   );
-                  onClose();
-                }}
-              >
-                <Footprints size={16} strokeWidth={1.7} aria-hidden="true" />
-                <span>
-                  {isAlreadyAtSelected
-                    ? "Current Location"
-                    : selectedAccess.blocksTravel
-                      ? `${selectedAccess.shortStatus} · Cannot Enter`
-                      : `Walk Here · ${selectedRoute.formattedDistance} · ${selectedRoute.travelMinutes}m`}
-                </span>
-              </button>
-
-              {isAtPhysicalBusStop && busDepartures.length > 0 && (
-                <div className="town-map-transit">
-                  <h4>Live Bus Departures</h4>
-                  {busDepartures.map((quote) => {
-                    const busRoute = estimateBusQuoteRoute({
-                      fromPlaceId: activePlaceId,
-                      fromViewId: activeViewId,
-                      quote,
-                      totalGameMinutes,
-                    });
-                    const busAccess = evaluateDestinationAccess({
-                      place: placeById.get(quote.toPlaceId),
-                      viewId: quote.toViewId,
-                      totalGameMinutes,
-                      travelMinutes: quote.totalMinutes,
-                    });
-                    return (
-                      <button
-                        key={`${quote.lineId}_${quote.toStopId}`}
-                        type="button"
-                        className="town-map-travel-btn"
-                        disabled={busAccess.blocksTravel}
-                        onClick={() => {
-                          onTakeBus(quote);
-                          onClose();
-                        }}
-                      >
-                        <Bus size={15} strokeWidth={1.7} aria-hidden="true" />
-                        <span>
-                          {`${busAccess.shortStatus} · ${quote.lineLabel} → ${quote.toStopLabel} · ${busRoute.formattedDistance} · ${quote.totalMinutes}m (${formatCurrencyCents(quote.fareCents)})`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </aside>
-        </div>
+                })}
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   );

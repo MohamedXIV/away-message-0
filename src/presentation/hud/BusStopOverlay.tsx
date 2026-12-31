@@ -1,5 +1,6 @@
-import { Bus, Clock, Footprints, Leaf } from "lucide-react";
+import { Bus, Clock, Cpu, Footprints, Leaf } from "lucide-react";
 
+import { getByteAndCircuitShopStatus } from "../../computer/courierAndMailbox";
 import type { PlaceDefinition } from "../../world/contracts";
 import type { BusDepartureQuote } from "../../world/transit";
 import { formatCurrencyCents } from "../../world/transit";
@@ -22,6 +23,7 @@ export interface BusStopOverlayProps {
   readonly onBoardSchoolBus: (quote: BusDepartureQuote) => void;
   readonly onWalkToMotel: () => void;
   readonly onWalkToMart: () => void;
+  readonly onEnterHardwareShop?: () => void;
 }
 
 /**
@@ -38,7 +40,9 @@ export function BusStopOverlay({
   onBoardSchoolBus,
   onWalkToMotel,
   onWalkToMart,
+  onEnterHardwareShop,
 }: BusStopOverlayProps) {
+  const byteShopStatus = getByteAndCircuitShopStatus(totalGameMinutes);
   const downtownWaitMinutes = Math.max(2, 15 - (minuteOfDay % 15));
   const schoolQuote = busDepartures[0] ?? null;
   const schoolWaitMinutes = schoolQuote
@@ -228,6 +232,24 @@ export function BusStopOverlay({
               <small>{`${martAccess.shortStatus} · ${martWalkRoute.formattedDistance} · ${martWalkRoute.travelMinutes}m walk`}</small>
             </span>
           </button>
+
+          {onEnterHardwareShop && (
+            <button
+              type="button"
+              className="bus-choice-card"
+              onClick={onEnterHardwareShop}
+            >
+              <Cpu size={18} strokeWidth={1.6} aria-hidden="true" />
+              <span>
+                <strong>Byte &amp; Circuit PC Shop</strong>
+                <small>
+                  {byteShopStatus.isOpen
+                    ? "Open · Walk-in RAM, DSL, LCD & Orion CDs"
+                    : `Closed · ${byteShopStatus.hoursText}`}
+                </small>
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

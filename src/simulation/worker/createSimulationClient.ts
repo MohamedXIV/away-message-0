@@ -75,6 +75,7 @@ export interface SimulationClient {
   talkToNpc: (npcId: string, topicId: DialogueTopicId) => void;
   closeDialogue: () => void;
   payMotelRent: () => void;
+  adjustCash: (deltaCents: number, notice?: string) => void;
   applyStudioNpcCatalog: (
     npcs: readonly NpcDefinition[],
     silent?: boolean,
@@ -371,6 +372,9 @@ export function createSimulationClient(): SimulationClient {
     },
     payMotelRent: () => {
       sendCommand({ type: "pay_motel_rent" });
+    },
+    adjustCash: (deltaCents, notice) => {
+      sendCommand({ type: "adjust_cash", deltaCents, notice });
     },
     applyStudioNpcCatalog: (npcs, silent = false) => {
       sendCommand({ type: "apply_studio_npc_catalog", npcs, silent });

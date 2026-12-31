@@ -22,11 +22,25 @@ export const CONNECTION_TIERS: Readonly<Record<string, ConnectionTierSpec>> = {
     baseLatencyMs: 240,
     requiresDialupHandshake: true,
   },
+  conn_dsl_256k: {
+    tierId: "conn_dsl_256k",
+    displayName: "AlderNet DSL 256k",
+    bytesPerGameMinute: 1_920_000,
+    baseLatencyMs: 85,
+    requiresDialupHandshake: false,
+  },
   conn_dsl_512k: {
     tierId: "conn_dsl_512k",
     displayName: "Hometown DSL 512k",
     bytesPerGameMinute: 3_840_000,
     baseLatencyMs: 48,
+    requiresDialupHandshake: false,
+  },
+  conn_dsl_1m: {
+    tierId: "conn_dsl_1m",
+    displayName: "AlderNet Cable 1 Mbps",
+    bytesPerGameMinute: 7_680_000,
+    baseLatencyMs: 26,
     requiresDialupHandshake: false,
   },
   conn_school_lan: {
