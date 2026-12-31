@@ -28,6 +28,7 @@ import {
   createInitialClockState,
   getClockParts,
   type ClockSpeedMultiplier,
+  type Weekday,
 } from "../clock/worldClock";
 import {
   buildMotelLeaseProjection,
@@ -70,6 +71,19 @@ export interface SimulationClient {
   buyShopItem: (shopId: string, definitionId: string) => void;
   orderParcel: (definitionId: string) => void;
   workShift: (jobId: string) => void;
+  applyForJob: (jobId: string, scheduledDays: readonly Weekday[]) => void;
+  requestExamShiftPass: (jobId: string) => void;
+  completeInteractiveShift: (params: {
+    readonly jobId: string;
+    readonly accuracyPercent: number;
+    readonly rawTipsCents: number;
+    readonly extraStudyScore: number;
+    readonly mainCastVisitorId?: string | null;
+    readonly mainCastAffinityDelta?: number;
+    readonly silhouetteIdsMet?: readonly string[];
+    readonly quickShift?: boolean;
+  }) => void;
+  interactSilhouetteNpc: (silhouetteId: string, choiceIndex: 0 | 1) => void;
   performActivity: (activityId: string) => void;
   applyCharacterDraft: (draft: CharacterDraft) => void;
   talkToNpc: (npcId: string, topicId: DialogueTopicId) => void;
@@ -156,6 +170,7 @@ function createInitialHudProjection(): HudProjection {
         affinity: 10,
         trust: 10,
       })),
+      ambientSilhouettes: [],
       activeDialogue: null,
       exam: {
         studentRank: null,
@@ -346,6 +361,32 @@ export function createSimulationClient(): SimulationClient {
       sendCommand({
         type: "work_shift",
         jobId,
+      });
+    },
+    applyForJob: (jobId, scheduledDays) => {
+      sendCommand({
+        type: "apply_for_job",
+        jobId,
+        scheduledDays,
+      });
+    },
+    requestExamShiftPass: (jobId) => {
+      sendCommand({
+        type: "request_exam_shift_pass",
+        jobId,
+      });
+    },
+    completeInteractiveShift: (params) => {
+      sendCommand({
+        type: "complete_interactive_shift",
+        ...params,
+      });
+    },
+    interactSilhouetteNpc: (silhouetteId, choiceIndex) => {
+      sendCommand({
+        type: "interact_silhouette_npc",
+        silhouetteId,
+        choiceIndex,
       });
     },
     performActivity: (activityId) => {

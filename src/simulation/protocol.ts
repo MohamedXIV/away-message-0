@@ -55,6 +55,31 @@ export type SimulationCommand =
       readonly jobId: string;
     }
   | {
+      readonly type: "apply_for_job";
+      readonly jobId: string;
+      readonly scheduledDays: readonly Weekday[];
+    }
+  | {
+      readonly type: "request_exam_shift_pass";
+      readonly jobId: string;
+    }
+  | {
+      readonly type: "complete_interactive_shift";
+      readonly jobId: string;
+      readonly accuracyPercent: number;
+      readonly rawTipsCents: number;
+      readonly extraStudyScore: number;
+      readonly mainCastVisitorId?: string | null;
+      readonly mainCastAffinityDelta?: number;
+      readonly silhouetteIdsMet?: readonly string[];
+      readonly quickShift?: boolean;
+    }
+  | {
+      readonly type: "interact_silhouette_npc";
+      readonly silhouetteId: string;
+      readonly choiceIndex: 0 | 1;
+    }
+  | {
       readonly type: "perform_activity";
       readonly activityId: string;
     }

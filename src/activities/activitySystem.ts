@@ -23,6 +23,11 @@ import {
   DEFAULT_PARCEL_DELIVERY_MINUTES,
   DEFAULT_PARCEL_PRICE_CENTS,
 } from "./initialActivityCatalog";
+import {
+  buildEmploymentProjections,
+  createInitialEmploymentState,
+  type EmploymentState,
+} from "./employmentSystem";
 
 function hasColon(value: string): boolean {
   return value.includes(":");
@@ -376,6 +381,8 @@ export function buildActivitiesProjection(params: {
   readonly workedJobKeys: readonly string[];
   readonly activityCatalog: ActivityCatalog;
   readonly itemCatalog: ItemCatalog;
+  readonly employment?: EmploymentState;
+  readonly daysUntilExam?: number;
 }): ActivitiesProjection {
   const parts = getClockParts(params.totalGameMinutes);
 
@@ -453,11 +460,22 @@ export function buildActivitiesProjection(params: {
         )
       : null;
 
+  const employment = buildEmploymentProjections({
+    employment:
+      params.employment ?? createInitialEmploymentState(params.activityCatalog),
+    totalGameMinutes: params.totalGameMinutes,
+    energy: params.energy,
+    workedJobKeys: params.workedJobKeys,
+    daysUntilExam: params.daysUntilExam ?? 14,
+    catalog: params.activityCatalog,
+  });
+
   return {
     energy: params.energy,
     studyScore: params.studyScore,
     shops,
     jobs,
+    employment,
     activities,
     inTransitParcelCount: inTransitParcels.length,
     nextParcelEtaMinutes,

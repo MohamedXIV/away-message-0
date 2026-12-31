@@ -37,7 +37,6 @@ import {
   type HardwareSlotKind,
 } from "../../computer/hardwareSystem";
 import {
-  INITIAL_FREELANCE_GIGS,
   INITIAL_NIGHTBOARD_THREADS,
   MYPLACE_PROFILES,
   computeGoldNetRateCentsPerGram,
@@ -52,8 +51,77 @@ import {
   type OrionSoftwareId,
 } from "../../computer/orionSoftwareSuite";
 import { CONNECTION_TIERS } from "../../computer/progressiveInternet";
+import {
+  getTotalPendingCents,
+} from "../../computer/alderBank2005";
+import {
+  BIDBAY_THRIFT_POOL,
+  HELPDESK_TICKETS,
+  MEDIA_REVIEW_PROMPTS,
+  NIGHTBOARD_MOD_TICKETS,
+  WEB_COMMISSIONS,
+  type BidBayThriftListing,
+  type WebLayoutId,
+  type WebPaletteId,
+  type WebWidgetId,
+} from "../../computer/onlineWork2005";
 import type { EmailClientState } from "../comms";
 import { resolveInWorldUrl } from "../webCatalog";
+import {
+  AlderBankSiteView,
+  BidBayThriftPanel,
+  HelpDeskSiteView,
+  NightBoardWorkPanel,
+  WebCraftSiteView,
+} from "./OnlineWorkSitesView";
+
+export interface OnlineWorkHandlers {
+  readonly onApplyBankCard: (pinCode: string) => {
+    readonly ok: boolean;
+    readonly message: string;
+  };
+  readonly onActivateBankCard: (pinInput: string) => {
+    readonly ok: boolean;
+    readonly message: string;
+  };
+  readonly onSubmitWebCommission: (params: {
+    readonly commissionId: string;
+    readonly paletteId: WebPaletteId;
+    readonly layoutId: WebLayoutId;
+    readonly selectedWidgets: readonly WebWidgetId[];
+    readonly selectedBugLineIndex: number | null;
+    readonly fixOptionId: string | null;
+  }) => string;
+  readonly onVerifyHelpDeskProcess: (
+    ticketId: string,
+    quarantinedPids: readonly number[],
+  ) => { readonly ok: boolean; readonly feedback: string };
+  readonly onVerifyHelpDeskData: (
+    ticketId: string,
+    rowFixByRowId: Readonly<Record<string, string>>,
+  ) => { readonly ok: boolean; readonly feedback: string };
+  readonly onWinBidBayAuction: (
+    listing: BidBayThriftListing,
+    winningBidCents: number,
+  ) => { readonly ok: boolean; readonly message: string };
+  readonly onSellBidBayFlip: (flipId: string) => {
+    readonly ok: boolean;
+    readonly message: string;
+  };
+  readonly onResolveNightBoardMod: (
+    modTicketId: string,
+    action: "approve" | "move_board" | "lock_spam",
+  ) => string;
+  readonly onPublishNightBoardReview: (params: {
+    readonly reviewId: string;
+    readonly headline: string;
+    readonly craftScore: number;
+    readonly vibeScore: number;
+    readonly replayScore: number;
+    readonly toneLabel: string;
+    readonly highlightLabel: string;
+  }) => string;
+}
 
 export interface VoyagerBrowserViewProps {
   readonly os: OrionOsState;
@@ -95,7 +163,7 @@ export interface VoyagerBrowserViewProps {
   ) => void;
   readonly onReplyNightBoard: (threadId: string, choiceId: string) => void;
   readonly onSignMyPlaceGuestbook: (slug: string, choiceId: string) => void;
-  readonly onCompleteFreelanceGig: (gigId: string) => void;
+  readonly onCompleteFreelanceGig?: (gigId: string) => void;
   readonly onGoldNetBuy: (gramsHundredths: number) => void;
   readonly onGoldNetSell: (gramsHundredths: number) => void;
   readonly onOpenApp: (
@@ -103,6 +171,7 @@ export interface VoyagerBrowserViewProps {
   ) => void;
   readonly onAddPulseBuddy: (handle: string) => void;
   readonly onSelectEmail: (emailId: string) => void;
+  readonly onlineWorkHandlers?: OnlineWorkHandlers;
 }
 
 type FindItCategory = "all" | "software" | "forums" | "shops" | "profiles";
@@ -180,12 +249,12 @@ export function VoyagerBrowserView({
   onOrderHardwareOnline,
   onReplyNightBoard,
   onSignMyPlaceGuestbook,
-  onCompleteFreelanceGig,
   onGoldNetBuy,
   onGoldNetSell,
   onOpenApp,
   onAddPulseBuddy,
   onSelectEmail,
+  onlineWorkHandlers,
 }: VoyagerBrowserViewProps) {
   const [editedAddress, setEditedAddress] = useState<{
     readonly url: string;
@@ -1047,6 +1116,16 @@ export function VoyagerBrowserView({
               </div>
             </div>
           </div>
+
+          {onlineWorkHandlers && (
+            <NightBoardWorkPanel
+              onlineWork={internetState.onlineWork}
+              cardActive={internetState.alderBank.cardStatus === "active"}
+              onOpenBank={() => goTo("alderbank.local")}
+              onResolveModTicket={onlineWorkHandlers.onResolveNightBoardMod}
+              onPublishReview={onlineWorkHandlers.onPublishNightBoardReview}
+            />
+          )}
         </div>
       );
     }
@@ -1475,86 +1554,248 @@ export function VoyagerBrowserView({
               );
             })}
           </div>
+
+          {onlineWorkHandlers && (
+            <BidBayThriftPanel
+              currentDay={currentDay}
+              alderBank={internetState.alderBank}
+              onlineWork={internetState.onlineWork}
+              onOpenBank={() => goTo("alderbank.local")}
+              onWinAuction={onlineWorkHandlers.onWinBidBayAuction}
+              onSellItem={onlineWorkHandlers.onSellBidBayFlip}
+            />
+          )}
         </div>
       );
     }
 
-    // 9. JOBS & GIGBOARD
+    // 8a. ALDERBANK FIRST SAVINGS 2005 (ONLINE BANKING, CARD & PENDING TRANSFERS)
+    if (normalizedUrl === "alderbank.local" && onlineWorkHandlers) {
+      return (
+        <AlderBankSiteView
+          alderBank={internetState.alderBank}
+          currentGameMinute={currentGameMinute}
+          pocketCashCents={cashCents}
+          onApplyCard={onlineWorkHandlers.onApplyBankCard}
+          onActivateCard={onlineWorkHandlers.onActivateBankCard}
+          onNavigate={goTo}
+        />
+      );
+    }
+
+    // 8b. WEBCRAFT STUDIO 2005 (INTERACTIVE HTML & MYPLACE BUILDER)
+    if (normalizedUrl === "webcraft.local" && onlineWorkHandlers) {
+      return (
+        <WebCraftSiteView
+          currentDay={currentDay}
+          onlineWork={internetState.onlineWork}
+          cardActive={internetState.alderBank.cardStatus === "active"}
+          onOpenBank={() => goTo("alderbank.local")}
+          onSubmitCommission={onlineWorkHandlers.onSubmitWebCommission}
+        />
+      );
+    }
+
+    // 8c. ALDERBROOK HELPDESK (SPYWARE PROCESS SCANNER & RECEIPT AUDIT)
+    if (normalizedUrl === "helpdesk.local" && onlineWorkHandlers) {
+      const installedSoftwareIds = Object.keys(os.installed).filter(
+        (id) => Boolean(os.installed[id as OrionSoftwareId]),
+      );
+      return (
+        <HelpDeskSiteView
+          onlineWork={internetState.onlineWork}
+          installedSoftwareIds={installedSoftwareIds}
+          cardActive={internetState.alderBank.cardStatus === "active"}
+          onOpenBank={() => goTo("alderbank.local")}
+          onVerifyProcessRepair={onlineWorkHandlers.onVerifyHelpDeskProcess}
+          onVerifyDataAudit={onlineWorkHandlers.onVerifyHelpDeskData}
+        />
+      );
+    }
+
+    // 9. ALDERBROOK WORK DIRECTORY & CLASSIFIEDS (ZERO ONE-CLICK CASH / ZERO REMOTE PHYSICAL SHIFTS)
     if (normalizedUrl === "jobs.local") {
-      const earnedCents = INITIAL_FREELANCE_GIGS.filter((g) =>
-        internetState.completedGigIds.includes(g.gigId),
-      ).reduce((sum, g) => sum + g.payCents, 0);
+      const bank = internetState.alderBank;
+      const pendingCents = getTotalPendingCents(bank);
+      const ow = internetState.onlineWork;
 
       return (
-        <div className="site-jobs">
-          <header className="site-jobs__header">
+        <div className="ow-page jb-page">
+          <header className="ow-header">
             <div>
-              <h2>Alderbrook Jobs &amp; Freelance GigBoard</h2>
-              <span className="orion-num">
-                Earned via GigBoard: <strong>{formatDollars(earnedCents)}</strong> · Completed{" "}
-                {internetState.completedGigIds.length}/{INITIAL_FREELANCE_GIGS.length}
-              </span>
+              <h2 className="ow-title">Alderbrook Online Work Portal &amp; Town Classifieds</h2>
+              <p className="ow-subtitle">
+                Complete real 2005 online contracts paid via AlderBank Direct Deposit, or read local
+                classifieds to apply in person around Alderbrook.
+              </p>
             </div>
-            <span className="site-jobs__wallet orion-num">
-              Wallet: <strong>{formatDollars(cashCents)}</strong>
-            </span>
+            <button
+              type="button"
+              className="orion-btn orion-btn--primary"
+              onClick={() => goTo("alderbank.local")}
+            >
+              AlderBank ({formatDollars(bank.availableBalanceCents)} cleared)
+            </button>
           </header>
-          <p className="site-jobs__intro">
-            Complete local desktop briefs from your Orion PC for direct payout, or visit Cedar
-            Corner Market &amp; Lantern &amp; Steam in person for counter shifts.
-          </p>
-          <div className="site-jobs__list">
-            {INITIAL_FREELANCE_GIGS.map((gig) => {
-              const completed = internetState.completedGigIds.includes(gig.gigId);
-              const missingSoft =
-                gig.requiredSoftwareId && !os.installed[gig.requiredSoftwareId as OrionSoftwareId];
-              return (
-                <div
-                  key={gig.gigId}
-                  className={completed ? "site-jobs__card site-jobs__card--done" : "site-jobs__card"}
-                >
-                  <div>
-                    <strong>{gig.title}</strong>
-                    <div className="site-jobs__meta orion-num">
-                      <span>{gig.clientName}</span>
-                      <span>·</span>
-                      <span className="site-jobs__pay">Payout {formatDollars(gig.payCents)}</span>
-                      {gig.requiredSoftwareId && (
-                        <>
-                          <span>·</span>
-                          <span>Requires {gig.requiredSoftwareId.replace("soft_", "")}</span>
-                        </>
-                      )}
-                    </div>
-                    <p>{gig.summary}</p>
-                  </div>
-                  <div>
-                    {completed ? (
-                      <span className="site-dlhub__installed">
-                        <CheckCircle2 size={12} /> Paid
-                      </span>
-                    ) : missingSoft ? (
-                      <button
-                        type="button"
-                        className="orion-btn"
-                        onClick={() => goTo("downloadhub.local")}
-                      >
-                        Get Required App
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="orion-btn orion-btn--primary"
-                        onClick={() => onCompleteFreelanceGig(gig.gigId)}
-                      >
-                        Complete (+{formatDollars(gig.payCents)})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+
+          {/* AlderBank Direct Deposit Status Strip */}
+          <div className="jb-bank-strip">
+            <div className="jb-bank-strip__item">
+              <span>AlderBank Card</span>
+              <strong>
+                {bank.cardStatus === "active"
+                  ? `Active · •••• ${bank.cardLast4}`
+                  : bank.cardStatus === "in_mailbox"
+                    ? "Arrived in Room 206 Mailbox!"
+                    : bank.cardStatus === "delivered_unactivated"
+                      ? "Collected · Activate at alderbank.local"
+                      : bank.cardStatus === "mail_in_transit"
+                        ? "Mailed · En Route to Room 206"
+                        : "Not Issued Yet — Apply at alderbank.local"}
+              </strong>
+            </div>
+            <div className="jb-bank-strip__item orion-num">
+              <span>Cleared Bank Funds</span>
+              <strong>{formatDollars(bank.availableBalanceCents)}</strong>
+            </div>
+            <div className="jb-bank-strip__item orion-num">
+              <span>Pending Transfers</span>
+              <strong>{formatDollars(pendingCents)}</strong>
+            </div>
+            <div className="jb-bank-strip__item orion-num">
+              <span>Pocket Cash</span>
+              <strong>{formatDollars(cashCents)}</strong>
+            </div>
           </div>
+
+          {/* 4-Track Real Interactive Online Work Hub */}
+          <section className="jb-section">
+            <div className="ow-section-label">Online Work Tracks (Paid via AlderBank Wire)</div>
+            <div className="jb-tracks-grid">
+              <button
+                type="button"
+                className="jb-track-card"
+                onClick={() => goTo("webcraft.local")}
+              >
+                <div className="jb-track-card__top">
+                  <strong>WebCraft Studio 2005</strong>
+                  <span className="orion-num">
+                    {ow.completedCommissionIds.length}/{WEB_COMMISSIONS.length} done
+                  </span>
+                </div>
+                <p>
+                  Build live MyPlace themes &amp; local HTML pages, embed requested widgets, and
+                  hunt broken source lines ($42–$58 +25% perfect bonus).
+                </p>
+                <span className="jb-track-card__url">Open webcraft.local →</span>
+              </button>
+
+              <button
+                type="button"
+                className="jb-track-card"
+                onClick={() => goTo("helpdesk.local")}
+              >
+                <div className="jb-track-card__top">
+                  <strong>Alderbrook Remote HelpDesk</strong>
+                  <span className="orion-num">
+                    {ow.completedHelpDeskIds.length}/{HELPDESK_TICKETS.length} closed
+                  </span>
+                </div>
+                <p>
+                  Inspect remote Task Manager tables to quarantine rogue spyware, or audit mistyped
+                  shop spreadsheets against scanned paper receipts ($30–$38).
+                </p>
+                <span className="jb-track-card__url">Open helpdesk.local →</span>
+              </button>
+
+              <button
+                type="button"
+                className="jb-track-card jb-track-card--warm"
+                onClick={() => goTo("bidbay.local")}
+              >
+                <div className="jb-track-card__top">
+                  <strong>BidBay Live Auctions &amp; Reselling</strong>
+                  <span className="orion-num">
+                    {BIDBAY_THRIFT_POOL.length} thrift pool items
+                  </span>
+                </div>
+                <p>
+                  Win live 3-round secondhand auctions with your AlderBank Card, receive parcels at
+                  Cedarway Mailbox, restore at your Room 206 Desk Mat, and resell.
+                </p>
+                <span className="jb-track-card__url">Open bidbay.local →</span>
+              </button>
+
+              <button
+                type="button"
+                className="jb-track-card"
+                onClick={() => goTo("nightboard.local")}
+              >
+                <div className="jb-track-card__top">
+                  <strong>NightBoard Mod &amp; Zine Desk</strong>
+                  <span className="orion-num">
+                    {ow.resolvedModTicketIds.length}/{NIGHTBOARD_MOD_TICKETS.length} mod ·{" "}
+                    {ow.publishedReviews.length}/{MEDIA_REVIEW_PROMPTS.length} zine
+                  </span>
+                </div>
+                <p>
+                  Triage reported multi-post 2005 forum threads by rulebook and publish 3-axis
+                  game, album, and film reviews for paid Zine stipends.
+                </p>
+                <span className="jb-track-card__url">Open nightboard.local →</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Physical Town Part-Time Classifieds (Informational Only — Zero Remote Apply) */}
+          <section className="jb-section">
+            <div className="ow-section-label">
+              Alderbrook Local Help Wanted — Walk-In Application Only (Pocket Cash Tips)
+            </div>
+            <div className="jb-classifieds-list">
+              <div className="jb-classified-row">
+                <div>
+                  <strong>Lantern &amp; Steam Café — Evening Barista &amp; Counter Hand</strong>
+                  <div className="ow-meta orion-num">
+                    Manager: Kenji · Shifts 16:00–22:00 · Base $24/shift + tips + Career Tier raises
+                  </div>
+                  <p>
+                    Serve 3-step espresso &amp; spiced tea pours to town regulars and visiting
+                    classmates. Apply in person inside Lantern &amp; Steam Café.
+                  </p>
+                </div>
+                <span className="jb-inperson-note">Apply In Person · Lantern &amp; Steam</span>
+              </div>
+
+              <div className="jb-classified-row">
+                <div>
+                  <strong>Cedar Corner Market — Register Clerk &amp; Stock Assistant</strong>
+                  <div className="ow-meta orion-num">
+                    Manager: Sam · Shifts 15:00–19:00 · Base $16/shift + exact-change tips
+                  </div>
+                  <p>
+                    Ring up neighborhood baskets and count exact change at the front counter. Apply
+                    in person inside Cedar Corner Market on Alder Ave.
+                  </p>
+                </div>
+                <span className="jb-inperson-note">Apply In Person · Cedar Corner Market</span>
+              </div>
+
+              <div className="jb-classified-row">
+                <div>
+                  <strong>Alderbrook High Ridge Library — Student Library Aide</strong>
+                  <div className="ow-meta orion-num">
+                    Supervisor: Ms. Holloway · After school 13:00–15:00 · $14/shift + +10 Study Score
+                  </div>
+                  <p>
+                    Sort Dewey Decimal returns and help classmates find exam sources. Apply in
+                    person inside Ridge Library at Alderbrook High.
+                  </p>
+                </div>
+                <span className="jb-inperson-note">Apply In Person · Ridge Library</span>
+              </div>
+            </div>
+          </section>
         </div>
       );
     }
