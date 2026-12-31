@@ -695,6 +695,67 @@ export function createLibraryTerminalHardware(): ModularPcHardware {
   };
 }
 
+export function createInternetCafeTerminalHardware(): ModularPcHardware {
+  return {
+    motherboard: {
+      partId: "hw_mb_netpulse_pro",
+      name: "NetPulse Booth ATX Board",
+      ramSlots: 2,
+      maxRamMbPerSlot: 512,
+      cpuSocket: "socket_478",
+    },
+    cpu: {
+      partId: "hw_cpu_p4_30",
+      name: "Pentium 4 3.0 GHz",
+      tier: 3,
+      clockMhz: 3000,
+      socket: "socket_478",
+      cpuUnitsPerMinute: 180,
+    },
+    ramSticks: [
+      {
+        partId: "hw_ram_512",
+        name: "512 MB DDR-400 RAM",
+        sizeMb: 512,
+        speedLabel: "DDR-400",
+      },
+    ],
+    storage: {
+      partId: "hw_hdd_40gb_cafe",
+      name: "40 GB 7200 RPM Café Drive",
+      capacityBytes: 40_000_000_000,
+      rpm: 7200,
+    },
+    opticalDrive: {
+      partId: "hw_opt_cdrw_52x",
+      name: "52x CD-RW Drive",
+      canWriteCd: true,
+      speedLabel: "52x R/W",
+    },
+    soundCard: {
+      partId: "hw_snd_audigy",
+      name: "Sound Blaster Audigy SE",
+      richAudio: true,
+    },
+    networkCard: {
+      partId: "hw_net_dsl_512k",
+      name: "NetPulse Broadband DSL 512k",
+      connectionTierId: "conn_dsl_512k",
+      speedLabel: "DSL 512k Broadband",
+    },
+    monitor: {
+      partId: "hw_mon_crt_17",
+      name: '17" Flat Trinitron CRT',
+      kind: "crt_flat_17",
+      curvature: 0.2,
+      scanlineIntensity: 0.25,
+      bloomIntensity: 0.25,
+      flicker: false,
+    },
+    insertedDisc: null,
+  };
+}
+
 export function installHardwarePartIntoPc(
   hardware: ModularPcHardware,
   partId: string,

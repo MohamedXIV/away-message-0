@@ -222,7 +222,10 @@ export function resolveAdaptiveMusic(
   }
 
   const isLateNight = input.hour >= 22 || input.hour < 5;
-  if (input.isByteShopOpen || (input.isDesktopOpen && isLateNight)) {
+  const isInternetCafe =
+    input.viewId === "view_neighborhood_internet_cafe" ||
+    input.viewId === "focus_internet_cafe_pc";
+  if (input.isByteShopOpen || isInternetCafe || (input.isDesktopOpen && isLateNight)) {
     return makeDecision("bgm_midnight_56k", "pc_or_hardware_shop", 1.5);
   }
 

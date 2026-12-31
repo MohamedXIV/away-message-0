@@ -106,6 +106,13 @@ export function resolveAmbienceForEnvironment(params: {
         { layerId: "amb_cooler_compressor", gain: 0.3, stereoPan: 0.45 },
       );
       break;
+    case "space_neighborhood_internet_cafe":
+      baseLayers.push(
+        { layerId: "amb_crt_subtle_hum", gain: 0.26, stereoPan: 0.25 },
+        { layerId: "amb_distant_keyboard_typing", gain: 0.28, stereoPan: -0.2 },
+        { layerId: "amb_fluorescent_buzz", gain: 0.16, stereoPan: 0 },
+      );
+      break;
     case "space_school_library":
       baseLayers.push(
         { layerId: "amb_library_quiet_room", gain: 0.25, stereoPan: 0 },
